@@ -1,0 +1,17 @@
+import { createClient } from '@supabase/supabase-js';
+import dotenv from 'dotenv';
+
+// 1. Load the environment variables from .env
+dotenv.config();
+
+// 2. Get the keys from the environment
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseKey = process.env.SUPABASE_KEY;
+
+// 3. Safety Check: Crash nicely if keys are missing
+if (!supabaseUrl || !supabaseKey) {
+  throw new Error("Missing SUPABASE_URL or SUPABASE_KEY in .env file");
+}
+
+// 4. Create and Export the Client
+export const supabase = createClient(supabaseUrl, supabaseKey);
