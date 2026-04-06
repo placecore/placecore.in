@@ -103,7 +103,7 @@ exports.addStudent = async (req, res) => {
             email: email,
             options: {
                 data: { full_name: formattedName, role: 'student', college_id, enrollment_number },
-                redirectTo: 'http://localhost:5173/set-student-password' 
+                redirectTo: 'https://placecore.vercel.app/set-student-password' 
             }
         });
 
@@ -242,7 +242,7 @@ exports.bulkUploadStudents = async (req, res) => {
                                 role: 'student', 
                                 college_id 
                             },
-                            redirectTo: 'http://localhost:5173/set-student-password'
+                            redirectTo: 'https://placecore.vercel.app/set-student-password'
                         }
                     });
 
