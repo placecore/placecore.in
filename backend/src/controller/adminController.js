@@ -34,7 +34,7 @@ exports.addTPO = async (req, res) => {
             email: email,
             options: {
                 data: { full_name, role: 'tpo', college_id },
-                redirectTo: 'http://localhost:5173/set-password'
+                redirectTo: 'https://placecore.vercel.app/set-password'
             }
         });
 
