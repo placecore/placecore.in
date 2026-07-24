@@ -1,6 +1,19 @@
 import axios from 'axios';
 
-const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://localhost:5000/api/admin-hierarchy';
+const getBaseURL = () => {
+  if (import.meta.env.VITE_ADMIN_HIERARCHY_API_URL) {
+    return import.meta.env.VITE_ADMIN_HIERARCHY_API_URL;
+  }
+  if (import.meta.env.VITE_BACKEND_URL) {
+    return `${import.meta.env.VITE_BACKEND_URL}/api/admin-hierarchy`;
+  }
+  if (import.meta.env.VITE_ADMIN_API_URL) {
+    return import.meta.env.VITE_ADMIN_API_URL.replace(/\/api\/admin\/?$/, '/api/admin-hierarchy');
+  }
+  return 'http://localhost:5000/api/admin-hierarchy';
+};
+
+const API_URL = getBaseURL();
 
 // Create secure Axios instance
 const adminHierarchyAPI = axios.create({

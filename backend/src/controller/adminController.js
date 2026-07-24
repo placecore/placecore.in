@@ -1,6 +1,5 @@
 const supabase = require('../config/supabaseAdmin');
-const sgMail = require('@sendgrid/mail');
-sgMail.setApiKey(process.env.SENDGRID_API_KEY); 
+const { sendInviteEmail } = require('../services/emailService');
 
 // 1. GET ALL TPOs
 exports.getTPOs = async (req, res) => {
@@ -18,7 +17,7 @@ exports.getTPOs = async (req, res) => {
     }
 };
 
-// 2. ADD TPO (Updated with generateLink to fix undefined action_link)
+// 2. ADD TPO (Robust error handling & graceful Brevo email integration)
 exports.addTPO = async (req, res) => {
     try {
         const { full_name, email, college_id } = req.body;
@@ -28,40 +27,71 @@ exports.addTPO = async (req, res) => {
             return res.status(400).json({ message: "Full Name, Email, and College are required." });
         }
 
-        // Use generateLink to get the confirmation URL for SendGrid
-        const { data: inviteData, error: inviteError } = await supabase.auth.admin.generateLink({
-            type: 'invite', // This creates the user and the link
+        // Check if user already exists in public.tpos table
+        const { data: existingTPO } = await supabase
+            .from('tpos')
+            .select('id')
+            .eq('email', email)
+            .maybeSingle();
+
+        if (existingTPO) {
+            return res.status(400).json({ message: "A TPO with this email already exists." });
+        }
+
+        // Generate Supabase Auth invite link
+        let inviteData = null;
+        let createdAuthUserId = null;
+        let isNewAuthUser = false;
+
+        const { data: linkData, error: inviteError } = await supabase.auth.admin.generateLink({
+            type: 'invite',
             email: email,
             options: {
                 data: { full_name, role: 'tpo', college_id },
-                redirectTo: 'http://localhost:5173/set-password'
+                redirectTo: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password`
             }
         });
 
         if (inviteError) {
-            console.error("Auth Link Error:", inviteError.message);
-            return res.status(400).json({ message: "Auth Error: " + inviteError.message });
+            console.error("Auth Link Error in addTPO:", inviteError.message);
+            if (inviteError.message?.toLowerCase().includes('already') || inviteError.status === 422) {
+                const { data: usersData } = await supabase.auth.admin.listUsers();
+                const existingAuthUser = usersData?.users?.find(u => u.email?.toLowerCase() === email.toLowerCase());
+                if (existingAuthUser) {
+                    createdAuthUserId = existingAuthUser.id;
+                    inviteData = { user: existingAuthUser, properties: {} };
+                } else {
+                    return res.status(400).json({ message: "Auth Error: " + inviteError.message });
+                }
+            } else {
+                return res.status(400).json({ message: "Auth Error: " + inviteError.message });
+            }
+        } else {
+            inviteData = linkData;
+            createdAuthUserId = linkData.user?.id;
+            isNewAuthUser = true;
         }
 
-        // Send the email via SendGrid using the correctly generated link
-        const msg = {
-            to: email,
-            from: 'admin@placecore.in', 
-            templateId: 'd-3bc05303e1124dd091cce68f91049b11',
-            dynamicTemplateData: {
-                confirmation_url: inviteData.properties.action_link, 
-                full_name: full_name
-            },
-        };
-        
-        await sgMail.send(msg);
-        console.log("SendGrid Email Sent");
+        // Send email via Brevo
+        let emailSent = true;
+        let emailErrorMessage = null;
+        if (inviteData?.properties?.action_link) {
+            const emailRes = await sendInviteEmail({
+                to: email,
+                name: full_name,
+                actionLink: inviteData.properties.action_link,
+                role: 'Training & Placement Officer (TPO)',
+                templateId: process.env.BREVO_TPO_TEMPLATE_ID || 2
+            });
+            emailSent = emailRes.success;
+            emailErrorMessage = emailRes.error;
+        }
 
-        // Insert TPO details into the public.tpos table
+        // Insert TPO details into public.tpos table
         const { data: dbData, error: dbError } = await supabase
             .from('tpos')
-            .insert([{ 
-                id: inviteData.user.id, 
+            .upsert([{ 
+                id: createdAuthUserId, 
                 full_name, 
                 email, 
                 college_id, 
@@ -69,9 +99,19 @@ exports.addTPO = async (req, res) => {
             }])
             .select();
 
-        if (dbError) throw dbError;
+        if (dbError) {
+            console.error("Database Insert Error in addTPO:", dbError.message);
+            if (isNewAuthUser && createdAuthUserId) {
+                await supabase.auth.admin.deleteUser(createdAuthUserId).catch(err => console.error("Rollback Auth User error:", err));
+            }
+            return res.status(400).json({ message: "Database Error: " + dbError.message });
+        }
 
-        res.status(201).json({ message: "TPO Invited Successfully", data: dbData });
+        const successMessage = emailSent 
+            ? "TPO Invited Successfully" 
+            : `TPO Created Successfully (Email failed: ${emailErrorMessage || 'Check Brevo configuration'})`;
+
+        res.status(201).json({ message: successMessage, data: dbData });
     } catch (error) {
         console.error("Server Error in addTPO:", error.message);
         res.status(500).json({ message: error.message });

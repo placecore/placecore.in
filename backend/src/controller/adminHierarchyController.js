@@ -1,6 +1,5 @@
 const supabase = require('../config/supabaseAdmin');
-const sgMail = require('@sendgrid/mail');
-sgMail.setApiKey(process.env.SENDGRID_API_KEY);
+const { sendInviteEmail } = require('../services/emailService');
 
 // =====================================================
 // ADMIN HIERARCHY CONTROLLER
@@ -149,8 +148,40 @@ exports.createAdmin = async (req, res) => {
             }
         }
 
+        // Check if admin already exists in public.admins table
+        const { data: existingAdmin } = await supabase
+            .from('admins')
+            .select('id')
+            .eq('email', email)
+            .maybeSingle();
+
+        if (existingAdmin) {
+            return res.status(400).json({
+                success: false,
+                message: "An admin with this email already exists."
+            });
+        }
+
+        // Check if currentUser.id exists in public.admins table to prevent Foreign Key Violation on created_by
+        let creatorId = null;
+        if (currentUser?.id) {
+            const { data: creatorAdmin } = await supabase
+                .from('admins')
+                .select('id')
+                .eq('id', currentUser.id)
+                .maybeSingle();
+            
+            if (creatorAdmin) {
+                creatorId = currentUser.id;
+            }
+        }
+
         // Generate Supabase Auth invite link
-        const { data: inviteData, error: inviteError } = await supabase.auth.admin.generateLink({
+        let inviteData = null;
+        let createdAuthUserId = null;
+        let isNewAuthUser = false;
+
+        const { data: linkData, error: inviteError } = await supabase.auth.admin.generateLink({
             type: 'invite',
             email: email,
             options: {
@@ -164,27 +195,45 @@ exports.createAdmin = async (req, res) => {
         });
 
         if (inviteError) {
-            console.error("Auth Link Error:", inviteError.message);
-            return res.status(400).json({ 
-                success: false,
-                message: "Auth Error: " + inviteError.message 
-            });
+            console.error("Auth Link Error in createAdmin:", inviteError.message);
+            if (inviteError.message?.toLowerCase().includes('already') || inviteError.status === 422) {
+                const { data: usersData } = await supabase.auth.admin.listUsers();
+                const existingAuthUser = usersData?.users?.find(u => u.email?.toLowerCase() === email.toLowerCase());
+                if (existingAuthUser) {
+                    createdAuthUserId = existingAuthUser.id;
+                    inviteData = { user: existingAuthUser, properties: {} };
+                } else {
+                    return res.status(400).json({ 
+                        success: false,
+                        message: "Auth Error: " + inviteError.message 
+                    });
+                }
+            } else {
+                return res.status(400).json({ 
+                    success: false,
+                    message: "Auth Error: " + inviteError.message 
+                });
+            }
+        } else {
+            inviteData = linkData;
+            createdAuthUserId = linkData.user?.id;
+            isNewAuthUser = true;
         }
 
-        // Send invitation email via SendGrid
-        const msg = {
-            to: email,
-            from: 'admin@placecore.in',
-            templateId: process.env.SENDGRID_ADMIN_INVITE_TEMPLATE_ID || 'd-3bc05303e1124dd091cce68f91049b11',
-            dynamicTemplateData: {
-                confirmation_url: inviteData.properties.action_link,
-                full_name: full_name,
-                role: role === 'college_admin' ? 'College Admin' : 'Sub-Admin'
-            },
-        };
-
-        await sgMail.send(msg);
-        console.log("SendGrid Invitation Email Sent");
+        // Send invitation email via Brevo safely
+        let emailSent = true;
+        let emailErrorMessage = null;
+        if (inviteData?.properties?.action_link) {
+            const emailRes = await sendInviteEmail({
+                to: email,
+                name: full_name,
+                actionLink: inviteData.properties.action_link,
+                role: role === 'college_admin' ? 'College Admin' : 'Sub-Admin',
+                templateId: process.env.BREVO_ADMIN_TEMPLATE_ID || 3
+            });
+            emailSent = emailRes.success;
+            emailErrorMessage = emailRes.error;
+        }
 
         // Default permissions if not provided
         const defaultPermissions = permissions || {
@@ -199,13 +248,13 @@ exports.createAdmin = async (req, res) => {
         // Insert admin record into database
         const { data: dbData, error: dbError } = await supabase
             .from('admins')
-            .insert([{
-                id: inviteData.user.id,
+            .upsert([{
+                id: createdAuthUserId,
                 full_name,
                 email,
                 role,
                 college_id,
-                created_by: currentUser.id,
+                created_by: creatorId,
                 permissions: defaultPermissions,
                 status: 'Invited',
                 phone
@@ -215,11 +264,24 @@ exports.createAdmin = async (req, res) => {
                 colleges:college_id(id, college_name, college_code)
             `);
 
-        if (dbError) throw dbError;
+        if (dbError) {
+            console.error("Database Insert Error in createAdmin:", dbError.message);
+            if (isNewAuthUser && createdAuthUserId) {
+                await supabase.auth.admin.deleteUser(createdAuthUserId).catch(err => console.error("Rollback Auth User error:", err));
+            }
+            return res.status(400).json({ 
+                success: false,
+                message: "Database Error: " + dbError.message 
+            });
+        }
+
+        const successMessage = emailSent
+            ? "Admin Invited Successfully"
+            : `Admin Created Successfully (Email failed: ${emailErrorMessage || 'Check Brevo configuration'})`;
 
         res.status(201).json({
             success: true,
-            message: "Admin Invited Successfully",
+            message: successMessage,
             data: dbData[0]
         });
     } catch (error) {

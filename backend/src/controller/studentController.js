@@ -39,19 +39,12 @@ exports.activateAccount = async (req, res) => {
             return res.status(400).json({ message: "Failed to update password." });
         }
 
-        // 4. Update 'students' table: placement_status and is_active
-        const { error: dbError } = await supabase
-            .from('students') 
-            .update({ 
-                placement_status: 'UNPLACED', // Default status
-                is_active: true               // Account activate ho gaya
-            })
-            .eq('id', userId);
-
-        if (dbError) {
-            console.error("DB Update Error:", dbError.message);
-            return res.status(500).json({ message: "Password set, but database update failed." });
-        }
+        // 4. Update Status to 'Active' across DB tables
+        await Promise.all([
+            supabase.from('students').update({ status: 'Active', is_active: true, placement_status: 'UNPLACED' }).eq('id', userId),
+            supabase.from('admins').update({ status: 'Active' }).eq('id', userId),
+            supabase.from('tpos').update({ status: 'Active' }).eq('id', userId)
+        ]);
 
         // 5. Success Response
         return res.status(200).json({ 

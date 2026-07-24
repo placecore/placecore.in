@@ -49,15 +49,19 @@ const SATPOs = () => {
     }
     try {
       const response = await addTPO(newTPO);
+      const insertedData = Array.isArray(response.data) ? response.data[0] : response.data;
       const addedTPO = {
-        ...response.data[0],
+        ...insertedData,
         colleges: { college_name: colleges.find(c => c.id === newTPO.college_id)?.college_name }
       };
       setTpos([addedTPO, ...tpos]);
       setShowModal(false);
       setNewTPO({ full_name: '', email: '', college_id: '' });
-      alert('TPO Account Created Successfully!');
-    } catch (error) { console.error('Add TPO Error:', error); alert('Failed to create TPO. Check console.'); }
+      alert(response.message || 'TPO Account Created Successfully!');
+    } catch (error) { 
+      console.error('Add TPO Error:', error); 
+      alert(error.response?.data?.message || 'Failed to create TPO.'); 
+    }
   };
 
   const handleDelete = async (id) => {

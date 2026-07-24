@@ -1,6 +1,5 @@
 const supabase = require('../config/supabaseAdmin');
-const sgMail = require('@sendgrid/mail');
-sgMail.setApiKey(process.env.SENDGRID_API_KEY); 
+const { sendInviteEmail } = require('../services/emailService');
 const csv = require('csv-parser');
 const fs = require('fs');
 
@@ -40,17 +39,12 @@ exports.activateAccount = async (req, res) => {
             return res.status(400).json({ message: "Failed to update password." });
         }
 
-        // 4. Update Status in 'tpos' table to 'Active'
-        // Ye critical hai "Not an Authorized TPO" error se bachne ke liye
-        const { error: dbError } = await supabase
-            .from('tpos')
-            .update({ status: 'Active' })
-            .eq('id', userId);
-
-        if (dbError) {
-            console.error("DB Update Error:", dbError.message);
-            return res.status(500).json({ message: "Password set, but status update failed." });
-        }
+        // 4. Update Status to 'Active' across DB tables (admins, tpos, students)
+        await Promise.all([
+            supabase.from('admins').update({ status: 'Active' }).eq('id', userId),
+            supabase.from('tpos').update({ status: 'Active' }).eq('id', userId),
+            supabase.from('students').update({ status: 'Active', is_active: true }).eq('id', userId)
+        ]);
 
         // 5. Success Response
         return res.status(200).json({ 
@@ -129,21 +123,16 @@ exports.addStudent = async (req, res) => {
         console.log("INVITE LINK/TOKEN:", inviteData.properties.action_link); // 👈 Yeh raha aapka token link
         console.log("---------------------------------------------------------");
 
-        // 5. Send Activation Email via SendGrid
-        const msg = {
-            to: email,
-            from: 'admin@placecore.in', 
-            templateId: 'd-07bc11b5fba44d5798332ce76523adbd', // Use your student-specific template or the same one
-            dynamicTemplateData: {
-                confirmation_url: inviteData.properties.action_link, 
-                full_name: formattedName,
-                role: 'Student' // Optional: if your template uses role
-            },
-            // subject: `Welcome to PlaceCore, ${formattedName}!`
-        };
-
-        await sgMail.send(msg);
-        console.log("SendGrid Student Invite Sent");
+        // 5. Send Activation Email via Brevo safely
+        if (inviteData?.properties?.action_link) {
+            await sendInviteEmail({
+                to: email,
+                name: formattedName,
+                actionLink: inviteData.properties.action_link,
+                role: 'Student',
+                templateId: process.env.BREVO_STUDENT_TEMPLATE_ID || 1
+            });
+        }
 
         // 6. Insert Student details into the public.students table
         const { data: dbData, error: dbError } = await supabase
@@ -262,18 +251,16 @@ exports.bulkUploadStudents = async (req, res) => {
 
                     if (inviteError) throw new Error(`Auth Link Error: ${inviteError.message}`);
 
-                    // 2. Send SendGrid Email
-                    const msg = {
-                        to: email,
-                        from: 'admin@placecore.in', 
-                        templateId: 'd-07bc11b5fba44d5798332ce76523adbd'.trim(),
-                        dynamicTemplateData: {
-                            confirmation_url: inviteData.properties.action_link, 
-                            full_name: student.full_name,
-                            subject: `Welcome to PlaceCore, ${student.full_name}!`
-                        },
-                    };
-                    await sgMail.send(msg);
+                    // 2. Send Brevo Email safely
+                    if (inviteData?.properties?.action_link) {
+                        await sendInviteEmail({
+                            to: email,
+                            name: student.full_name,
+                            actionLink: inviteData.properties.action_link,
+                            role: 'Student',
+                            templateId: process.env.BREVO_STUDENT_TEMPLATE_ID || 1
+                        });
+                    }
 
                     // 3. Insert into Students table with 'Invited' status
                     const { error: dbError } = await supabase
