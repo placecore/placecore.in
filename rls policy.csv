@@ -1,0 +1,53 @@
+table_name,policy_name,operation,using_expression,with_check_expression
+profiles,Enable read access for all users,SELECT,true,null
+colleges,Allow ` insert,INSERT,null,true
+colleges,Allow public select,SELECT,true,null
+colleges,Superadmin insert,INSERT,null,((auth.jwt() ->> 'role'::text) = 'superadmin'::text)
+placement_drives,Allow authenticated users to view drives,SELECT,true,null
+colleges,Superadmin delete,DELETE,"(auth.uid() IN ( SELECT profiles.id
+   FROM profiles
+  WHERE (profiles.role = 'superadmin'::text)))",null
+tpos,Allow service_role and superadmins,INSERT,null,true
+placement_drives,Allow TPOs to manage drives,ALL,"(( SELECT profiles.role
+   FROM profiles
+  WHERE (profiles.id = auth.uid())) = 'tpo'::text)",null
+students,Allow students and TPOs to view,SELECT,"((auth.uid() = id) OR (( SELECT profiles.role
+   FROM profiles
+  WHERE (profiles.id = auth.uid())) = 'tpo'::text))",null
+students,Allow student and TPO to update,UPDATE,"((auth.uid() = id) OR (( SELECT profiles.role
+   FROM profiles
+  WHERE (profiles.id = auth.uid())) = 'tpo'::text))",null
+students,Allow TPOs to insert students,INSERT,null,"(( SELECT profiles.role
+   FROM profiles
+  WHERE (profiles.id = auth.uid())) = 'tpo'::text)"
+notices,Users can view notices of their college,SELECT,((auth.jwt() ->> 'college_id'::text) = (college_id)::text),null
+tpos,TPOs can view their own profile,SELECT,(auth.uid() = id),null
+notices,TPOs can insert notices for their college,INSERT,null,((auth.jwt() ->> 'college_id'::text) = (college_id)::text)
+notices,TPOs can update notices of their college,UPDATE,((auth.jwt() ->> 'college_id'::text) = (college_id)::text),((auth.jwt() ->> 'college_id'::text) = (college_id)::text)
+notices,TPOs can delete notices of their college,DELETE,((auth.jwt() ->> 'college_id'::text) = (college_id)::text),null
+notices,notices_select_policy,SELECT,"(college_id IN ( SELECT tpos.college_id
+   FROM tpos
+  WHERE (tpos.id = auth.uid())
+UNION
+ SELECT students.college_id
+   FROM students
+  WHERE (students.id = auth.uid())))",null
+notices,notices_insert_policy,INSERT,null,"(EXISTS ( SELECT 1
+   FROM tpos
+  WHERE ((tpos.id = auth.uid()) AND (tpos.college_id = notices.college_id))))"
+notices,notices_update_policy,UPDATE,"(EXISTS ( SELECT 1
+   FROM tpos
+  WHERE ((tpos.id = auth.uid()) AND (tpos.college_id = notices.college_id))))",null
+notices,notices_delete_policy,DELETE,"(EXISTS ( SELECT 1
+   FROM tpos
+  WHERE ((tpos.id = auth.uid()) AND (tpos.college_id = notices.college_id))))",null
+tpos,TPOs can update their own profile,UPDATE,(auth.uid() = id),(auth.uid() = id)
+tpos,TPOs can select their own profile,SELECT,(auth.uid() = id),null
+applications,TPOs can view applicants of their college,SELECT,((auth.jwt() ->> 'college_id'::text) = (college_id)::text),null
+tpos,Allow authenticated read,SELECT,true,null
+tpos,Superadmin insert TPO,INSERT,null,(((auth.jwt() ->> 'role'::text) = 'superadmin'::text) OR (auth.role() = 'service_role'::text))
+tpos,Superadmin delete TPO,DELETE,(((auth.jwt() ->> 'role'::text) = 'superadmin'::text) OR (auth.role() = 'service_role'::text)),null
+tpos,Superadmin update TPO,UPDATE,(((auth.jwt() ->> 'role'::text) = 'superadmin'::text) OR (auth.role() = 'service_role'::text)),null
+students,Allow TPOs to delete students,DELETE,"((auth.role() = 'service_role'::text) OR (( SELECT profiles.role
+   FROM profiles
+  WHERE (profiles.id = auth.uid())) = 'tpo'::text))",null

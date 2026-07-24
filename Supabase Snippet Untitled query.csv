@@ -1,0 +1,116 @@
+table_name,column_name,data_type,is_nullable,column_default
+applications,id,uuid,NO,gen_random_uuid()
+applications,drive_id,uuid,YES,null
+applications,student_id,uuid,YES,null
+applications,college_id,uuid,YES,null
+applications,status,text,YES,'PENDING'::text
+applications,applied_at,timestamp with time zone,YES,now()
+colleges,id,uuid,NO,gen_random_uuid()
+colleges,college_name,text,NO,null
+colleges,college_code,text,NO,null
+colleges,city,text,NO,null
+colleges,state,text,NO,null
+colleges,created_at,timestamp with time zone,YES,now()
+notices,id,uuid,NO,gen_random_uuid()
+notices,title,text,NO,null
+notices,content,text,NO,null
+notices,is_pinned,boolean,YES,FALSE
+notices,college_id,uuid,YES,null
+notices,created_at,timestamp with time zone,YES,now()
+notices,created_by,uuid,YES,null
+notices,updated_at,timestamp with time zone,YES,null
+placement_drives,id,uuid,NO,gen_random_uuid()
+placement_drives,college_id,uuid,YES,null
+placement_drives,company_name,text,NO,null
+placement_drives,company_website,text,YES,null
+placement_drives,job_role,text,NO,null
+placement_drives,job_description,text,YES,null
+placement_drives,department,text,YES,null
+placement_drives,eligible_batch,ARRAY,YES,'{2026}'::integer[]
+placement_drives,eligible_courses,ARRAY,YES,'{}'::text[]
+placement_drives,min_cgpa,numeric,YES,0
+placement_drives,registration_deadline,timestamp with time zone,YES,null
+placement_drives,drive_date,date,YES,null
+placement_drives,work_locations,ARRAY,YES,'{}'::text[]
+placement_drives,working_days,text,YES,'Monday to Saturday'::text
+placement_drives,registration_link,text,YES,null
+placement_drives,status,text,YES,'Open'::text
+placement_drives,created_at,timestamp with time zone,YES,now()
+placement_drives,updated_at,timestamp with time zone,YES,now()
+placement_drives,created_by,uuid,YES,null
+profiles,id,uuid,NO,null
+profiles,email,text,NO,null
+profiles,role,text,YES,null
+profiles,full_name,text,YES,null
+profiles,created_at,timestamp with time zone,YES,now()
+profiles,password,character varying,YES,null
+students,id,uuid,NO,null
+students,college_id,uuid,YES,null
+students,enrollment_number,text,NO,null
+students,full_name,text,NO,null
+students,phone,text,YES,null
+students,personal_email,text,YES,null
+students,branch,text,YES,null
+students,specialization,text,YES,null
+students,graduation_year,integer,YES,null
+students,cgpa,numeric,YES,null
+students,tenth_percentage,numeric,YES,null
+students,twelfth_percentage,numeric,YES,null
+students,diploma_percentage,numeric,YES,null
+students,active_backlogs,integer,YES,0
+students,total_backlogs,integer,YES,0
+students,resume_url,text,YES,null
+students,linkedin_url,text,YES,null
+students,github_url,text,YES,null
+students,portfolio_url,text,YES,null
+students,placement_status,USER-DEFINED,YES,'UNPLACED'::placement_status_enum
+students,created_at,timestamp with time zone,YES,now()
+students,updated_at,timestamp with time zone,YES,now()
+students,status,text,YES,'Invited'::text
+students,dob,date,YES,null
+students,gender,text,YES,null
+students,alternate_phone,text,YES,null
+students,address,text,YES,null
+students,city,text,YES,null
+students,state,text,YES,null
+students,pincode,text,YES,null
+students,nationality,text,YES,null
+students,differently_abled,boolean,YES,FALSE
+students,nss_ncc,text,YES,null
+students,gap_year,integer,YES,null
+students,gap_reason,text,YES,null
+students,sem1,numeric,YES,null
+students,sem2,numeric,YES,null
+students,sem3,numeric,YES,null
+students,sem4,numeric,YES,null
+students,sem5,numeric,YES,null
+students,sem6,numeric,YES,null
+students,sem7,numeric,YES,null
+students,sem8,numeric,YES,null
+students,career_goal,text,YES,null
+students,preferred_locations,ARRAY,YES,null
+students,preferred_job_type,text,YES,null
+students,expected_salary,text,YES,null
+students,interested_domains,ARRAY,YES,null
+students,photo_url,text,YES,null
+students,father_name,text,YES,null
+students,father_occupation,text,YES,null
+students,father_phone,text,YES,null
+students,mother_name,text,YES,null
+students,mother_occupation,text,YES,null
+students,mother_phone,text,YES,null
+students,annual_family_income,text,YES,null
+students,siblings,integer,YES,null
+students,student_id,uuid,YES,gen_random_uuid()
+students,approval_status,text,YES,'pending'::text
+tpos,id,uuid,NO,null
+tpos,full_name,text,NO,null
+tpos,email,text,NO,null
+tpos,college_id,uuid,YES,null
+tpos,status,text,YES,'Invited'::text
+tpos,created_at,timestamp with time zone,YES,now()
+tpos,phone,text,YES,null
+tpos,designation,text,YES,'Training & Placement Officer'::text
+tpos,department,text,YES,null
+tpos,profile_pic_url,text,YES,null
+tpos,bio,text,YES,null
