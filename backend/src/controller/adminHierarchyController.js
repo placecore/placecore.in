@@ -52,9 +52,9 @@ exports.getAdmins = async (req, res) => {
         });
     } catch (error) {
         console.error("Error fetching admins:", error.message);
-        res.status(500).json({ 
+        res.status(500).json({
             success: false,
-            message: error.message 
+            message: error.message
         });
     }
 };
@@ -91,9 +91,9 @@ exports.getAdminById = async (req, res) => {
         });
     } catch (error) {
         console.error("Error fetching admin:", error.message);
-        res.status(500).json({ 
+        res.status(500).json({
             success: false,
-            message: error.message 
+            message: error.message
         });
     }
 };
@@ -108,25 +108,25 @@ exports.createAdmin = async (req, res) => {
 
         // Validation
         if (!full_name || !email || !role) {
-            return res.status(400).json({ 
+            return res.status(400).json({
                 success: false,
-                message: "Full Name, Email, and Role are required" 
+                message: "Full Name, Email, and Role are required"
             });
         }
 
         // Role validation
         if (!['college_admin', 'sub_admin'].includes(role)) {
-            return res.status(400).json({ 
+            return res.status(400).json({
                 success: false,
-                message: "Invalid role. Must be 'college_admin' or 'sub_admin'" 
+                message: "Invalid role. Must be 'college_admin' or 'sub_admin'"
             });
         }
 
         // College ID validation (required for non-super admins)
         if (!college_id) {
-            return res.status(400).json({ 
+            return res.status(400).json({
                 success: false,
-                message: "College ID is required" 
+                message: "College ID is required"
             });
         }
 
@@ -170,7 +170,7 @@ exports.createAdmin = async (req, res) => {
                 .select('id')
                 .eq('id', currentUser.id)
                 .maybeSingle();
-            
+
             if (creatorAdmin) {
                 creatorId = currentUser.id;
             }
@@ -185,17 +185,17 @@ exports.createAdmin = async (req, res) => {
             type: 'invite',
             email: email,
             options: {
-                data: { 
-                    full_name, 
-                    role, 
-                    college_id 
+                data: {
+                    full_name,
+                    role,
+                    college_id
                 },
                 redirectTo: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password`
             }
         });
 
         if (inviteError) {
-            console.error("Auth Link Error in createAdmin:", inviteError.message);
+            console.error("Auth Link Error in create_Admin:", inviteError.message);
             if (inviteError.message?.toLowerCase().includes('already') || inviteError.status === 422) {
                 const { data: usersData } = await supabase.auth.admin.listUsers();
                 const existingAuthUser = usersData?.users?.find(u => u.email?.toLowerCase() === email.toLowerCase());
@@ -203,15 +203,15 @@ exports.createAdmin = async (req, res) => {
                     createdAuthUserId = existingAuthUser.id;
                     inviteData = { user: existingAuthUser, properties: {} };
                 } else {
-                    return res.status(400).json({ 
+                    return res.status(400).json({
                         success: false,
-                        message: "Auth Error: " + inviteError.message 
+                        message: "Auth Error: " + inviteError.message
                     });
                 }
             } else {
-                return res.status(400).json({ 
+                return res.status(400).json({
                     success: false,
-                    message: "Auth Error: " + inviteError.message 
+                    message: "Auth Error: " + inviteError.message
                 });
             }
         } else {
@@ -269,9 +269,9 @@ exports.createAdmin = async (req, res) => {
             if (isNewAuthUser && createdAuthUserId) {
                 await supabase.auth.admin.deleteUser(createdAuthUserId).catch(err => console.error("Rollback Auth User error:", err));
             }
-            return res.status(400).json({ 
+            return res.status(400).json({
                 success: false,
-                message: "Database Error: " + dbError.message 
+                message: "Database Error: " + dbError.message
             });
         }
 
@@ -286,9 +286,9 @@ exports.createAdmin = async (req, res) => {
         });
     } catch (error) {
         console.error("Server Error in createAdmin:", error.message);
-        res.status(500).json({ 
+        res.status(500).json({
             success: false,
-            message: error.message 
+            message: error.message
         });
     }
 };
@@ -361,9 +361,9 @@ exports.updateAdmin = async (req, res) => {
         });
     } catch (error) {
         console.error("Server Error in updateAdmin:", error.message);
-        res.status(500).json({ 
+        res.status(500).json({
             success: false,
-            message: error.message 
+            message: error.message
         });
     }
 };
@@ -432,9 +432,9 @@ exports.deleteAdmin = async (req, res) => {
         });
     } catch (error) {
         console.error("Final Delete Error:", error.message);
-        res.status(500).json({ 
+        res.status(500).json({
             success: false,
-            message: error.message 
+            message: error.message
         });
     }
 };
@@ -472,9 +472,9 @@ exports.getAdminStats = async (req, res) => {
         });
     } catch (error) {
         console.error("Error fetching admin stats:", error.message);
-        res.status(500).json({ 
+        res.status(500).json({
             success: false,
-            message: error.message 
+            message: error.message
         });
     }
 };
@@ -501,9 +501,9 @@ exports.getCurrentUserProfile = async (req, res) => {
         });
     } catch (error) {
         console.error("Error fetching user profile:", error.message);
-        res.status(500).json({ 
+        res.status(500).json({
             success: false,
-            message: error.message 
+            message: error.message
         });
     }
 };
