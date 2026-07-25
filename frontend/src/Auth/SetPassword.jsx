@@ -12,25 +12,34 @@ const SetPassword = () => {
   const [success,      setSuccess]      = useState(false);
   const [passwords,    setPasswords]    = useState({ newPassword: '', confirmPassword: '' });
 
-  // Extract access_token from Supabase invite link hash
+  // Extract access_token from Supabase invite link (hash or query)
   useEffect(() => {
+    let accessToken = null;
+    let errorCode = null;
+    let errorDesc = null;
+
     const hash = window.location.hash;
     if (hash) {
       const params = new URLSearchParams(hash.replace('#', '?'));
-      const accessToken  = params.get('access_token');
-      const errorCode    = params.get('error_code');
-      const errorDesc    = params.get('error_description');
+      accessToken = params.get('access_token');
+      errorCode = params.get('error_code');
+      errorDesc = params.get('error_description');
+    }
 
-      if (errorCode || errorDesc) {
-        setErrorMsg("This activation link has expired or is invalid. Please ask the Super Admin to resend the invite.");
-        return;
-      }
+    if (!accessToken && !errorCode) {
+      const queryParams = new URLSearchParams(window.location.search);
+      accessToken = queryParams.get('access_token') || queryParams.get('token');
+      errorCode = queryParams.get('error_code');
+      errorDesc = queryParams.get('error_description');
+    }
 
-      if (accessToken) {
-        setToken(accessToken);
-      } else {
-        setErrorMsg("No activation token found. Please use the link from your invitation email.");
-      }
+    if (errorCode || errorDesc) {
+      setErrorMsg("This activation link has expired or is invalid. Please ask the Super Admin to resend the invite.");
+      return;
+    }
+
+    if (accessToken) {
+      setToken(accessToken);
     } else {
       setErrorMsg("No activation token found. Please use the link from your invitation email.");
     }
@@ -67,9 +76,17 @@ const SetPassword = () => {
         return;
       }
 
-      // Show success then redirect to TPO login
+      // Show success then redirect to appropriate login page based on role
       setSuccess(true);
-      setTimeout(() => navigate('/tpo/login'), 2500);
+      const userRole = result.role || 'tpo';
+      let redirectPath = '/tpo/login';
+      if (userRole === 'student') {
+        redirectPath = '/login';
+      } else if (['super_admin', 'college_admin', 'sub_admin', 'admin'].includes(userRole)) {
+        redirectPath = '/superadmin/login';
+      }
+
+      setTimeout(() => navigate(redirectPath), 2500);
 
     } catch (err) {
       setErrorMsg("Server connection failed. Make sure the backend is running.");

@@ -1,5 +1,6 @@
 const supabase = require('../config/supabaseAdmin');
 const { sendInviteEmail } = require('../services/emailService');
+const jwt = require('jsonwebtoken');
 
 // =====================================================
 // ADMIN HIERARCHY CONTROLLER
@@ -220,20 +221,26 @@ exports.createAdmin = async (req, res) => {
             isNewAuthUser = true;
         }
 
+        // Generate custom activation JWT valid for 7 days (bot-proof, expires only when password is set)
+        const activationToken = jwt.sign(
+            { id: createdAuthUserId, userId: createdAuthUserId, email, role },
+            process.env.JWT_SECRET,
+            { expiresIn: '7d' }
+        );
+        const customActionLink = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password?token=${activationToken}`;
+
         // Send invitation email via Brevo safely
         let emailSent = true;
         let emailErrorMessage = null;
-        if (inviteData?.properties?.action_link) {
-            const emailRes = await sendInviteEmail({
-                to: email,
-                name: full_name,
-                actionLink: inviteData.properties.action_link,
-                role: role === 'college_admin' ? 'College Admin' : 'Sub-Admin',
-                templateId: process.env.BREVO_ADMIN_TEMPLATE_ID || 3
-            });
-            emailSent = emailRes.success;
-            emailErrorMessage = emailRes.error;
-        }
+        const emailRes = await sendInviteEmail({
+            to: email,
+            name: full_name,
+            actionLink: customActionLink,
+            role: role === 'college_admin' ? 'College Admin' : 'Sub-Admin',
+            templateId: process.env.BREVO_ADMIN_TEMPLATE_ID || 3
+        });
+        emailSent = emailRes.success;
+        emailErrorMessage = emailRes.error;
 
         // Default permissions if not provided
         const defaultPermissions = permissions || {

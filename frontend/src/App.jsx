@@ -1,5 +1,5 @@
-import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import StudentLogin      from './Pages/Student/Login';
 import StudentDashboard  from './Pages/Student/StudentDashboard';
 import SuperAdmin        from './Pages/SuperAdmin/SuperAdmin';
@@ -21,6 +21,21 @@ const ProtectedRoute = ({ children, role, redirectTo }) => {
 };
  
 function App() {
+  const navigate = useNavigate();
+
+  // Redirect to /set-password if Supabase auth hash/query (error or access_token) lands on root '/' or other routes
+  useEffect(() => {
+    const hash = window.location.hash;
+    const search = window.location.search;
+    const path = window.location.pathname;
+
+    if (path !== '/set-password') {
+      if (hash.includes('error') || hash.includes('access_token') || search.includes('error') || search.includes('access_token')) {
+        navigate(`/set-password${hash || search}`, { replace: true });
+      }
+    }
+  }, [navigate]);
+
   return (
     <Routes>
       {/* Public */}

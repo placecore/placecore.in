@@ -1,5 +1,6 @@
 const supabase = require('../config/supabaseAdmin');
 const { sendInviteEmail } = require('../services/emailService');
+const jwt = require('jsonwebtoken');
 
 // 1. GET ALL TPOs
 exports.getTPOs = async (req, res) => {
@@ -72,20 +73,26 @@ exports.addTPO = async (req, res) => {
             isNewAuthUser = true;
         }
 
+        // Generate custom activation JWT valid for 7 days (bot-proof, expires only when password is set)
+        const activationToken = jwt.sign(
+            { id: createdAuthUserId, userId: createdAuthUserId, email, role: 'tpo' },
+            process.env.JWT_SECRET,
+            { expiresIn: '7d' }
+        );
+        const customActionLink = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password?token=${activationToken}`;
+
         // Send email via Brevo
         let emailSent = true;
         let emailErrorMessage = null;
-        if (inviteData?.properties?.action_link) {
-            const emailRes = await sendInviteEmail({
-                to: email,
-                name: full_name,
-                actionLink: inviteData.properties.action_link,
-                role: 'Training & Placement Officer (TPO)',
-                templateId: process.env.BREVO_TPO_TEMPLATE_ID || 2
-            });
-            emailSent = emailRes.success;
-            emailErrorMessage = emailRes.error;
-        }
+        const emailRes = await sendInviteEmail({
+            to: email,
+            name: full_name,
+            actionLink: customActionLink,
+            role: 'Training & Placement Officer (TPO)',
+            templateId: process.env.BREVO_TPO_TEMPLATE_ID || 2
+        });
+        emailSent = emailRes.success;
+        emailErrorMessage = emailRes.error;
 
         // Insert TPO details into public.tpos table
         const { data: dbData, error: dbError } = await supabase

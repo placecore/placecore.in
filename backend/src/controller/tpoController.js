@@ -1,5 +1,6 @@
 const supabase = require('../config/supabaseAdmin');
 const { sendInviteEmail } = require('../services/emailService');
+const jwt = require('jsonwebtoken');
 const csv = require('csv-parser');
 const fs = require('fs');
 
@@ -15,19 +16,47 @@ exports.activateAccount = async (req, res) => {
         }
 
         const token = authHeader.split(' ')[1];
+        let userId = null;
+        let userRole = 'student';
 
-        // 2. Verify the Token with Supabase
-        // Isse humein user ki identity (ID) mil jayegi
-        const { data: { user }, error: authError } = await supabase.auth.getUser(token);
-
-        if (authError || !user) {
-            return res.status(401).json({ message: "Invalid or expired activation link." });
+        // 2. Try verifying token via custom JWT first (resilient against email bot scanners)
+        try {
+            const decoded = jwt.verify(token, process.env.JWT_SECRET);
+            userId = decoded.id || decoded.userId;
+            if (decoded.role) userRole = decoded.role;
+        } catch (jwtErr) {
+            // Fallback to Supabase Auth token
+            const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+            if (authError || !user) {
+                return res.status(401).json({ message: "Invalid or expired activation link." });
+            }
+            userId = user.id;
+            userRole = user.user_metadata?.role || 'tpo';
         }
 
-        const userId = user.id;
+        // 3. Check if account is ALREADY Active (Enforce Single-Use Set Password)
+        const [adminCheck, tpoCheck, studentCheck] = await Promise.all([
+            supabase.from('admins').select('status, role').eq('id', userId).maybeSingle(),
+            supabase.from('tpos').select('status').eq('id', userId).maybeSingle(),
+            supabase.from('students').select('status').eq('id', userId).maybeSingle()
+        ]);
 
-        // 3. Update the User's Password in Supabase Auth
-        // Admin API use kar rahe hain taaki bypass password reset flow ho sake
+        const existingRecord = adminCheck.data || tpoCheck.data || studentCheck.data;
+        if (existingRecord?.status === 'Active') {
+            return res.status(400).json({ 
+                message: "Password has already been set for this account. Please log in directly." 
+            });
+        }
+
+        if (adminCheck.data?.role) {
+            userRole = adminCheck.data.role;
+        } else if (tpoCheck.data) {
+            userRole = 'tpo';
+        } else if (studentCheck.data) {
+            userRole = 'student';
+        }
+
+        // 4. Update the User's Password in Supabase Auth
         const { error: pwdError } = await supabase.auth.admin.updateUserById(userId, {
             password: password,
             email_confirm: true,
@@ -36,19 +65,20 @@ exports.activateAccount = async (req, res) => {
 
         if (pwdError) {
             console.error("Auth Update Error:", pwdError.message);
-            return res.status(400).json({ message: "Failed to update password." });
+            return res.status(400).json({ message: "Failed to update password: " + pwdError.message });
         }
 
-        // 4. Update Status to 'Active' across DB tables (admins, tpos, students)
+        // 5. Update Status to 'Active' across DB tables
         await Promise.all([
             supabase.from('admins').update({ status: 'Active' }).eq('id', userId),
             supabase.from('tpos').update({ status: 'Active' }).eq('id', userId),
             supabase.from('students').update({ status: 'Active', is_active: true }).eq('id', userId)
         ]);
 
-        // 5. Success Response
+        // 6. Success Response
         return res.status(200).json({ 
-            message: "Account activated successfully! You can now login." 
+            message: "Account activated successfully! You can now login.",
+            role: userRole
         });
 
     } catch (error) {
@@ -108,7 +138,7 @@ exports.addStudent = async (req, res) => {
                     enrollment_number 
                 },
                 // Student ke liye alag password setting page ho sakta hai
-                redirectTo: 'http://localhost:5173/set-student-password' 
+                redirectTo: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password` 
             }
         });
 
@@ -123,16 +153,22 @@ exports.addStudent = async (req, res) => {
         console.log("INVITE LINK/TOKEN:", inviteData.properties.action_link); // 👈 Yeh raha aapka token link
         console.log("---------------------------------------------------------");
 
+        // Generate custom activation JWT valid for 7 days (bot-proof, expires only when password is set)
+        const activationToken = jwt.sign(
+            { id: inviteData.user.id, userId: inviteData.user.id, email, role: 'student' },
+            process.env.JWT_SECRET,
+            { expiresIn: '7d' }
+        );
+        const customActionLink = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password?token=${activationToken}`;
+
         // 5. Send Activation Email via Brevo safely
-        if (inviteData?.properties?.action_link) {
-            await sendInviteEmail({
-                to: email,
-                name: formattedName,
-                actionLink: inviteData.properties.action_link,
-                role: 'Student',
-                templateId: process.env.BREVO_STUDENT_TEMPLATE_ID || 1
-            });
-        }
+        await sendInviteEmail({
+            to: email,
+            name: formattedName,
+            actionLink: customActionLink,
+            role: 'Student',
+            templateId: process.env.BREVO_STUDENT_TEMPLATE_ID || 1
+        });
 
         // 6. Insert Student details into the public.students table
         const { data: dbData, error: dbError } = await supabase
@@ -146,6 +182,7 @@ exports.addStudent = async (req, res) => {
                 graduation_year: parseInt(graduation_year),
                 branch,
                 college_id, 
+                status: 'Invited',
                 placement_status: 'UNPLACED' // Default status
             }])
             .select();
@@ -245,22 +282,28 @@ exports.bulkUploadStudents = async (req, res) => {
                                 role: 'student', 
                                 college_id 
                             },
-                            redirectTo: 'http://localhost:5173/set-student-password'
+                            redirectTo: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password`
                         }
                     });
 
                     if (inviteError) throw new Error(`Auth Link Error: ${inviteError.message}`);
 
+                    // Generate custom activation JWT valid for 7 days (bot-proof, expires only when password is set)
+                    const activationToken = jwt.sign(
+                        { id: inviteData.user.id, userId: inviteData.user.id, email, role: 'student' },
+                        process.env.JWT_SECRET,
+                        { expiresIn: '7d' }
+                    );
+                    const customActionLink = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password?token=${activationToken}`;
+
                     // 2. Send Brevo Email safely
-                    if (inviteData?.properties?.action_link) {
-                        await sendInviteEmail({
-                            to: email,
-                            name: student.full_name,
-                            actionLink: inviteData.properties.action_link,
-                            role: 'Student',
-                            templateId: process.env.BREVO_STUDENT_TEMPLATE_ID || 1
-                        });
-                    }
+                    await sendInviteEmail({
+                        to: email,
+                        name: student.full_name,
+                        actionLink: customActionLink,
+                        role: 'Student',
+                        templateId: process.env.BREVO_STUDENT_TEMPLATE_ID || 1
+                    });
 
                     // 3. Insert into Students table with 'Invited' status
                     const { error: dbError } = await supabase

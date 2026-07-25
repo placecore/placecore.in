@@ -45,6 +45,7 @@ exports.tpoLogin = async (req, res) => {
 
         return res.status(200).json({ 
             token, 
+            user: { id: data.user.id, email, role: 'tpo', college_id: tpoRecord.college_id },
             college_id: tpoRecord.college_id,
             status: tpoRecord.status 
         });
