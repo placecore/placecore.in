@@ -49,7 +49,7 @@ exports.addTPO = async (req, res) => {
             email: email,
             options: {
                 data: { full_name, role: 'tpo', college_id },
-                redirectTo: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password`
+                redirectTo: `${process.env.FRONTEND_URL || 'https://placecore.vercel.app'}/set-password`
             }
         });
 
@@ -79,7 +79,7 @@ exports.addTPO = async (req, res) => {
             process.env.JWT_SECRET,
             { expiresIn: '7d' }
         );
-        const customActionLink = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password?token=${activationToken}`;
+        const customActionLink = `${process.env.FRONTEND_URL || 'https://placecore.vercel.app'}/set-password?token=${activationToken}`;
 
         // Send email via Brevo
         let emailSent = true;

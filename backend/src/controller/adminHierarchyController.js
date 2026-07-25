@@ -191,7 +191,7 @@ exports.createAdmin = async (req, res) => {
                     role,
                     college_id
                 },
-                redirectTo: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password`
+                redirectTo: `${process.env.FRONTEND_URL || 'https://placecore.vercel.app'}/set-password`
             }
         });
 
@@ -227,7 +227,7 @@ exports.createAdmin = async (req, res) => {
             process.env.JWT_SECRET,
             { expiresIn: '7d' }
         );
-        const customActionLink = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password?token=${activationToken}`;
+        const customActionLink = `${process.env.FRONTEND_URL || 'https://placecore.vercel.app'}/set-password?token=${activationToken}`;
 
         // Send invitation email via Brevo safely
         let emailSent = true;

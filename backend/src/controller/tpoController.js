@@ -138,7 +138,7 @@ exports.addStudent = async (req, res) => {
                     enrollment_number 
                 },
                 // Student ke liye alag password setting page ho sakta hai
-                redirectTo: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password` 
+                redirectTo: `${process.env.FRONTEND_URL || 'https://placecore.vercel.app'}/set-password` 
             }
         });
 
@@ -159,7 +159,7 @@ exports.addStudent = async (req, res) => {
             process.env.JWT_SECRET,
             { expiresIn: '7d' }
         );
-        const customActionLink = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password?token=${activationToken}`;
+        const customActionLink = `${process.env.FRONTEND_URL || 'https://placecore.vercel.app'}/set-password?token=${activationToken}`;
 
         // 5. Send Activation Email via Brevo safely
         await sendInviteEmail({
@@ -282,7 +282,7 @@ exports.bulkUploadStudents = async (req, res) => {
                                 role: 'student', 
                                 college_id 
                             },
-                            redirectTo: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password`
+                            redirectTo: `${process.env.FRONTEND_URL || 'https://placecore.vercel.app'}/set-password`
                         }
                     });
 
@@ -294,7 +294,7 @@ exports.bulkUploadStudents = async (req, res) => {
                         process.env.JWT_SECRET,
                         { expiresIn: '7d' }
                     );
-                    const customActionLink = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/set-password?token=${activationToken}`;
+                    const customActionLink = `${process.env.FRONTEND_URL || 'https://placecore.vercel.app'}/set-password?token=${activationToken}`;
 
                     // 2. Send Brevo Email safely
                     await sendInviteEmail({
