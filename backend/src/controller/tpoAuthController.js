@@ -13,28 +13,36 @@ exports.tpoLogin = async (req, res) => {
 
         if (error) return res.status(401).json({ message: "Invalid credentials." });
 
-        // 2. Fetch TPO data from 'tpos' table
-        const { data: tpoRecord, error: tpoError } = await supabase
+        // 2. Fetch TPO data from 'tpos' table by ID or Email
+        let { data: tpoRecord, error: tpoError } = await supabase
             .from('tpos')
-            .select(`college_id, status`)
+            .select(`id, college_id, status`)
             .eq('id', data.user.id)
-            .single();
+            .maybeSingle();
+
+        if (!tpoRecord && email) {
+            const { data: altRecord } = await supabase
+                .from('tpos')
+                .select(`id, college_id, status`)
+                .eq('email', email)
+                .maybeSingle();
+            tpoRecord = altRecord;
+        }
 
         // Check if record exists
-        if (tpoError || !tpoRecord) {
-            await supabase.auth.signOut(); // Clean up session
+        if (!tpoRecord) {
+            await supabase.auth.signOut();
             return res.status(403).json({ message: "Access Denied: Not an authorized TPO." });
         }
 
-        // --- NEW STATUS CHECK ---
-        // Agar status 'Invited' hai, toh login allow nahi karenge
-        if (tpoRecord.status === 'Invited') {
-            await supabase.auth.signOut(); // User ko sign out kar do taaki session active na rahe
-            return res.status(403).json({ 
-                message: "Your account is still in 'Invited' status. Please set your password using the link sent to your email first." 
-            });
+        // Auto-Activate: If password auth succeeded, ensure status is Active in DB
+        if (tpoRecord.status === 'Invited' || (tpoRecord.status || '').toLowerCase() !== 'active') {
+            await supabase
+                .from('tpos')
+                .update({ status: 'Active' })
+                .eq('id', tpoRecord.id);
+            tpoRecord.status = 'Active';
         }
-        // ------------------------
 
         // 3. JWT Generate (Sirf tabhi jab status 'Active' ho)
         const token = jwt.sign(

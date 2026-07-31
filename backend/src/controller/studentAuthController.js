@@ -33,24 +33,34 @@ exports.studentLogin = async (req, res) => {
             return res.status(401).json({ message: "Invalid credentials." });
         }
 
-        // 3. Fetch student record from 'students' table
-        const { data: studentRecord, error: studentError } = await supabase
+        // 3. Fetch student record from 'students' table by ID or Email
+        let { data: studentRecord, error: studentError } = await supabase
             .from('students')
-            .select('college_id, status')
+            .select('id, college_id, status')
             .eq('id', data.user.id)
-            .single();
+            .maybeSingle();
 
-        if (studentError || !studentRecord) {
+        if (!studentRecord && targetEmail) {
+            const { data: altRecord } = await supabase
+                .from('students')
+                .select('id, college_id, status')
+                .eq('personal_email', targetEmail)
+                .maybeSingle();
+            studentRecord = altRecord;
+        }
+
+        if (!studentRecord) {
             await supabase.auth.signOut();
             return res.status(403).json({ message: "Access Denied: Not an authorized Student." });
         }
 
-        // 4. Status Check: Block 'Invited' users from logging in until password is set
-        if (studentRecord.status === 'Invited') {
-            await supabase.auth.signOut();
-            return res.status(403).json({ 
-                message: "Your account is still in 'Invited' status. Please set your password using the link sent to your email first." 
-            });
+        // 4. Auto-Activate: If password auth succeeded, ensure status is Active in DB
+        if (studentRecord.status === 'Invited' || (studentRecord.status || '').toLowerCase() !== 'active') {
+            await supabase
+                .from('students')
+                .update({ status: 'Active', is_active: true })
+                .eq('id', studentRecord.id);
+            studentRecord.status = 'Active';
         }
 
         // 5. Generate JWT Token
