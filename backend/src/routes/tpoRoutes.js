@@ -26,6 +26,12 @@ router.post('/add-student', tpoController.addStudent);
 // 4. Delete student
 router.delete('/delete-student/:id', tpoController.deleteStudent);
 
+// 4b. Approve Student Profile
+router.put('/students/:id/approve', tpoController.approveStudent);
+
+// 4c. Reject Student Profile
+router.put('/students/:id/reject', tpoController.rejectStudent);
+
 //5. Get Drives
 router.get('/get-drives', driveController.getDrives);
 

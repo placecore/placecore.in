@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Plus, Trash2, Upload, Loader2, GraduationCap, Edit, Eye, X, CheckCircle2 } from 'lucide-react';
-import { getStudents, deleteStudent } from '../../../services/tpoService';
+import { getStudents, deleteStudent, approveStudent, rejectStudent } from '../../../services/tpoService';
 import AddStudent from './AddStudent';
 import BulkUpload from './BulkUpload';
 
@@ -66,6 +66,11 @@ const ViewStudentModal = ({ student, onClose }) => {
             <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Placement Status</p>
             <StatusBadge status={student.placement_status} />
           </div>
+          
+          <div className="bg-gray-50 p-3 rounded-xl border border-gray-100 flex items-center justify-between">
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Approval Status</p>
+            <span className="font-bold capitalize">{student.approval_status || 'Pending'}</span>
+          </div>
         </div>
 
         {/* Footer */}
@@ -81,12 +86,15 @@ const ViewStudentModal = ({ student, onClose }) => {
 
 const StudentLists = () => {
   const [view, setView] = useState('list');
+  const [filterPending, setFilterPending] = useState(false);
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStudent, setSelectedStudent] = useState(null);
+  const [rejectingStudent, setRejectingStudent] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
 
   const fetchStudents = async () => {
     setLoading(true);
@@ -118,10 +126,40 @@ const StudentLists = () => {
     }
   };
 
+  const handleApprove = async (id) => {
+    if (!window.confirm('Approve this student profile?')) return;
+    try {
+      await approveStudent(id);
+      setStudents(prev => prev.map(s => (s.id || s._id) === id ? { ...s, approval_status: 'approved' } : s));
+    } catch (err) {
+      alert('Failed to approve student. Please try again.');
+    }
+  };
+
+  const handleReject = async (id) => {
+    if (!rejectReason.trim()) {
+      alert('Please enter a rejection reason.');
+      return;
+    }
+    try {
+      await rejectStudent(id, rejectReason);
+      setStudents(prev => prev.map(s => (s.id || s._id) === id ? { ...s, approval_status: 'rejected', rejection_reason: rejectReason } : s));
+      setRejectingStudent(null);
+      setRejectReason('');
+    } catch (err) {
+      alert('Failed to reject student. Please try again.');
+    }
+  };
+
   if (view === 'add') return <AddStudent onBack={() => { setView('list'); fetchStudents(); }} />;
   if (view === 'bulk') return <BulkUpload onBack={() => { setView('list'); fetchStudents(); }} />;
 
-  const filtered = students.filter(s => {
+  let filtered = students;
+  if (filterPending) {
+    filtered = filtered.filter(s => s.approval_status === 'pending');
+  }
+
+  filtered = filtered.filter(s => {
     const name = s.full_name || '';
     const email = s.personal_email || s.email || '';
     const enrollment = s.enrollment_number || '';
@@ -142,6 +180,11 @@ const StudentLists = () => {
           <p className="text-sm text-gray-400 mt-1">Manage institutional records and monitor placement status.</p>
         </div>
         <div className="flex items-center gap-2">
+          <button onClick={() => setFilterPending(!filterPending)}
+            className={`inline-flex items-center gap-2 border text-sm font-semibold px-4 py-2.5 rounded-xl transition-all shadow-sm ${filterPending ? 'bg-amber-100 border-amber-200 text-amber-700' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
+            {filterPending ? <CheckCircle2 size={14} /> : <Loader2 size={14} className="animate-spin text-amber-500" />} 
+            {filterPending ? 'Show All' : 'Pending Approvals'}
+          </button>
           <button onClick={() => setView('bulk')}
             className="inline-flex items-center gap-2 bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 text-sm font-semibold px-4 py-2.5 rounded-xl transition-all shadow-sm">
             <Upload size={14} /> Import CSV
@@ -249,6 +292,27 @@ const StudentLists = () => {
                           >
                             <Eye size={14} />
                           </button>
+                          
+                          {/* Approval Actions */}
+                          {s.approval_status === 'pending' && (
+                            <>
+                              <button
+                                onClick={() => handleApprove(id)}
+                                className="p-1.5 rounded-lg text-emerald-500 hover:bg-emerald-50 transition-colors"
+                                title="Approve Student"
+                              >
+                                <CheckCircle2 size={14} />
+                              </button>
+                              <button
+                                onClick={() => setRejectingStudent(id)}
+                                className="p-1.5 rounded-lg text-amber-500 hover:bg-amber-50 transition-colors"
+                                title="Reject Student"
+                              >
+                                <X size={14} />
+                              </button>
+                            </>
+                          )}
+
                           <button
                             onClick={() => handleDelete(id)}
                             disabled={deleting === id}
@@ -279,6 +343,26 @@ const StudentLists = () => {
           student={selectedStudent}
           onClose={() => setSelectedStudent(null)}
         />
+      )}
+
+      {/* Reject Reason Modal */}
+      {rejectingStudent && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 font-sans">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm border border-gray-100 p-6">
+            <h3 className="text-lg font-bold text-gray-900 mb-2">Reject Profile</h3>
+            <p className="text-sm text-gray-500 mb-4">Please provide a reason for rejecting this profile. The student will need to fix this and resubmit.</p>
+            <textarea
+              className="w-full border border-gray-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 focus:border-amber-500 min-h-[100px]"
+              placeholder="e.g. Invalid enrollment number, incorrect branch..."
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+            />
+            <div className="mt-5 flex items-center justify-end gap-3">
+              <button onClick={() => { setRejectingStudent(null); setRejectReason(''); }} className="px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50 rounded-xl">Cancel</button>
+              <button onClick={() => handleReject(rejectingStudent)} className="px-4 py-2 text-sm font-semibold bg-red-600 text-white rounded-xl hover:bg-red-700">Reject Profile</button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -119,7 +119,7 @@ exports.getStudents = async (req, res) => {
         const college_id = req.user?.college_id;
         let query = supabase
             .from('students')
-            .select('id, full_name, personal_email, enrollment_number, branch, graduation_year, cgpa, placement_status, status, approval_status, created_at')
+            .select('id, full_name, personal_email, enrollment_number, branch, graduation_year, cgpa, placement_status, status, approval_status, rejection_reason, created_at')
             .order('created_at', { ascending: false });
 
         if (college_id) {
@@ -133,6 +133,55 @@ exports.getStudents = async (req, res) => {
     } catch (error) {
         console.error("Error fetching students for TPO:", error.message);
         res.status(500).json({ message: error.message });
+    }
+};
+
+// 2b. Approve Student
+exports.approveStudent = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const college_id = req.user.college_id;
+
+        const { data, error } = await supabase
+            .from('students')
+            .update({ approval_status: 'approved', rejection_reason: null })
+            .eq('id', id)
+            .eq('college_id', college_id)
+            .select();
+
+        if (error) throw error;
+        if (data.length === 0) return res.status(404).json({ message: "Student not found or unauthorized." });
+
+        res.status(200).json({ success: true, message: "Student profile approved.", student: data[0] });
+    } catch (error) {
+        console.error("Approve Student Error:", error.message);
+        res.status(500).json({ message: "Internal server error." });
+    }
+};
+
+// 2c. Reject Student
+exports.rejectStudent = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { reason } = req.body;
+        const college_id = req.user.college_id;
+
+        if (!reason) return res.status(400).json({ message: "Rejection reason is required." });
+
+        const { data, error } = await supabase
+            .from('students')
+            .update({ approval_status: 'rejected', rejection_reason: reason })
+            .eq('id', id)
+            .eq('college_id', college_id)
+            .select();
+
+        if (error) throw error;
+        if (data.length === 0) return res.status(404).json({ message: "Student not found or unauthorized." });
+
+        res.status(200).json({ success: true, message: "Student profile rejected.", student: data[0] });
+    } catch (error) {
+        console.error("Reject Student Error:", error.message);
+        res.status(500).json({ message: "Internal server error." });
     }
 };
 

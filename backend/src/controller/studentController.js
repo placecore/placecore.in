@@ -90,6 +90,8 @@ exports.getProfile = async (req, res) => {
                 tenth_percentage, 
                 twelfth_percentage, 
                 placement_status,
+                approval_status,
+                rejection_reason,
                 college_id,
                 colleges (
                     college_name
@@ -137,7 +139,9 @@ exports.updateProfile = async (req, res) => {
                 tenth_percentage, 
                 twelfth_percentage, 
                 cgpa, 
-                graduation_year 
+                graduation_year,
+                approval_status: 'pending', // Revert to pending on edit
+                rejection_reason: null // Clear any previous rejection reason
             })
             .eq('id', studentId) // Security check
             .select();

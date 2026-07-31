@@ -46,6 +46,16 @@ export const deleteStudent = async (id) => {
   return res.data;
 };
 
+export const approveStudent = async (id) => {
+  const res = await tpoAPI.put(`/api/tpo/students/${id}/approve`);
+  return res.data;
+};
+
+export const rejectStudent = async (id, reason) => {
+  const res = await tpoAPI.put(`/api/tpo/students/${id}/reject`, { reason });
+  return res.data;
+};
+
 // ── Drives
 export const getDrives = async () => {
   const res = await tpoAPI.get('/api/tpo/get-drives');

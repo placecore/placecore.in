@@ -28,7 +28,7 @@ const verifyToken = async (req, res, next) => {
             let [adminRes, tpoRes, studentRes] = await Promise.all([
                 supabase.from('admins').select('status, role, college_id').eq('id', userId).maybeSingle(),
                 supabase.from('tpos').select('status, college_id').eq('id', userId).maybeSingle(),
-                supabase.from('students').select('status, college_id').eq('id', userId).maybeSingle()
+                supabase.from('students').select('status, college_id, approval_status').eq('id', userId).maybeSingle()
             ]);
 
             let userRecord = adminRes.data || tpoRes.data || studentRes.data;
@@ -38,7 +38,7 @@ const verifyToken = async (req, res, next) => {
                 const [adminByMail, tpoByMail, studentByMail] = await Promise.all([
                     supabase.from('admins').select('status, role, college_id').eq('email', userEmail).maybeSingle(),
                     supabase.from('tpos').select('status, college_id').eq('email', userEmail).maybeSingle(),
-                    supabase.from('students').select('status, college_id').eq('personal_email', userEmail).maybeSingle()
+                    supabase.from('students').select('status, college_id, approval_status').eq('personal_email', userEmail).maybeSingle()
                 ]);
                 userRecord = adminByMail.data || tpoByMail.data || studentByMail.data;
             }
@@ -63,7 +63,8 @@ const verifyToken = async (req, res, next) => {
             req.user = {
                 ...decoded,
                 status: userRecord.status,
-                college_id: userRecord.college_id || decoded.college_id
+                college_id: userRecord.college_id || decoded.college_id,
+                approval_status: studentRes?.data?.approval_status || (userRecord.approval_status ? userRecord.approval_status : null)
             };
         } else {
             req.user = decoded;
