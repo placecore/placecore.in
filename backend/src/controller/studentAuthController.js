@@ -58,7 +58,7 @@ exports.studentLogin = async (req, res) => {
         if (studentRecord.status === 'Invited' || (studentRecord.status || '').toLowerCase() !== 'active') {
             await supabase
                 .from('students')
-                .update({ status: 'Active', is_active: true })
+                .update({ status: 'Active' })
                 .eq('id', studentRecord.id);
             studentRecord.status = 'Active';
         }

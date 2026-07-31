@@ -44,14 +44,14 @@ exports.activateAccount = async (req, res) => {
         }
 
         const updatePromises = [
-            supabase.from('students').update({ status: 'Active', is_active: true }).eq('id', userId),
+            supabase.from('students').update({ status: 'Active' }).eq('id', userId),
             supabase.from('admins').update({ status: 'Active' }).eq('id', userId),
             supabase.from('tpos').update({ status: 'Active' }).eq('id', userId)
         ];
 
         if (userEmail) {
             updatePromises.push(
-                supabase.from('students').update({ status: 'Active', is_active: true }).eq('personal_email', userEmail),
+                supabase.from('students').update({ status: 'Active' }).eq('personal_email', userEmail),
                 supabase.from('admins').update({ status: 'Active' }).eq('email', userEmail),
                 supabase.from('tpos').update({ status: 'Active' }).eq('email', userEmail)
             );

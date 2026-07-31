@@ -28,7 +28,7 @@ const verifyToken = async (req, res, next) => {
             let [adminRes, tpoRes, studentRes] = await Promise.all([
                 supabase.from('admins').select('status, role, college_id').eq('id', userId).maybeSingle(),
                 supabase.from('tpos').select('status, college_id').eq('id', userId).maybeSingle(),
-                supabase.from('students').select('status, is_active, college_id').eq('id', userId).maybeSingle()
+                supabase.from('students').select('status, college_id').eq('id', userId).maybeSingle()
             ]);
 
             let userRecord = adminRes.data || tpoRes.data || studentRes.data;
@@ -38,7 +38,7 @@ const verifyToken = async (req, res, next) => {
                 const [adminByMail, tpoByMail, studentByMail] = await Promise.all([
                     supabase.from('admins').select('status, role, college_id').eq('email', userEmail).maybeSingle(),
                     supabase.from('tpos').select('status, college_id').eq('email', userEmail).maybeSingle(),
-                    supabase.from('students').select('status, is_active, college_id').eq('personal_email', userEmail).maybeSingle()
+                    supabase.from('students').select('status, college_id').eq('personal_email', userEmail).maybeSingle()
                 ]);
                 userRecord = adminByMail.data || tpoByMail.data || studentByMail.data;
             }
@@ -51,7 +51,7 @@ const verifyToken = async (req, res, next) => {
             }
 
             const rawStatus = (userRecord.status || '').toString().toLowerCase();
-            const isDeactivated = userRecord.is_active === false || rawStatus === 'inactive' || rawStatus === 'deactivated' || rawStatus === 'suspended';
+            const isDeactivated = rawStatus === 'inactive' || rawStatus === 'deactivated' || rawStatus === 'suspended';
 
             if (isDeactivated) {
                 return res.status(403).json({
