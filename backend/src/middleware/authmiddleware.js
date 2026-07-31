@@ -25,13 +25,23 @@ const verifyToken = async (req, res, next) => {
 
         // 3. Mandatory DB Check on every request: Verify user account status in database
         if (userId) {
-            const [adminRes, tpoRes, studentRes] = await Promise.all([
+            let [adminRes, tpoRes, studentRes] = await Promise.all([
                 supabase.from('admins').select('status, role, college_id').eq('id', userId).maybeSingle(),
                 supabase.from('tpos').select('status, college_id').eq('id', userId).maybeSingle(),
                 supabase.from('students').select('status, is_active, college_id').eq('id', userId).maybeSingle()
             ]);
 
-            const userRecord = adminRes.data || tpoRes.data || studentRes.data;
+            let userRecord = adminRes.data || tpoRes.data || studentRes.data;
+
+            const userEmail = decoded.email || decoded.personal_email;
+            if (!userRecord && userEmail) {
+                const [adminByMail, tpoByMail, studentByMail] = await Promise.all([
+                    supabase.from('admins').select('status, role, college_id').eq('email', userEmail).maybeSingle(),
+                    supabase.from('tpos').select('status, college_id').eq('email', userEmail).maybeSingle(),
+                    supabase.from('students').select('status, is_active, college_id').eq('personal_email', userEmail).maybeSingle()
+                ]);
+                userRecord = adminByMail.data || tpoByMail.data || studentByMail.data;
+            }
 
             if (!userRecord) {
                 return res.status(401).json({
@@ -41,9 +51,9 @@ const verifyToken = async (req, res, next) => {
             }
 
             const rawStatus = (userRecord.status || '').toString().toLowerCase();
-            const isActive = userRecord.is_active !== false && rawStatus !== 'inactive' && rawStatus !== 'deactivated' && rawStatus !== 'suspended';
+            const isDeactivated = userRecord.is_active === false || rawStatus === 'inactive' || rawStatus === 'deactivated' || rawStatus === 'suspended';
 
-            if (!isActive) {
+            if (isDeactivated) {
                 return res.status(403).json({
                     message: "Your account has been deactivated. Please contact administrator.",
                     error: "Forbidden"
