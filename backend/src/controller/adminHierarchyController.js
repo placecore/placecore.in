@@ -22,9 +22,8 @@ exports.getAdmins = async (req, res) => {
             `)
             .order('created_at', { ascending: false });
 
-        // Role-based filtering
-        if (currentUser.role === 'college_admin') {
-            // College admins can only see admins from their college
+        // Role-based filtering: Non-superadmins only see data for their assigned college
+        if (currentUser.role !== 'super_admin' && currentUser.college_id) {
             query = query.eq('college_id', currentUser.college_id);
         }
 
@@ -152,14 +151,22 @@ exports.createAdmin = async (req, res) => {
         // Check if admin already exists in public.admins table
         const { data: existingAdmin } = await supabase
             .from('admins')
-            .select('id')
+            .select('id, status, role, full_name')
             .eq('email', email)
             .maybeSingle();
 
         if (existingAdmin) {
+            if ((existingAdmin.status || '').toLowerCase() === 'invited') {
+                return res.status(409).json({
+                    success: false,
+                    code: "INVITE_PENDING",
+                    adminId: existingAdmin.id,
+                    message: "An invitation is already pending for this email address. Please use the 'Resend Invitation' option to manually dispatch a new activation link."
+                });
+            }
             return res.status(400).json({
                 success: false,
-                message: "An admin with this email already exists."
+                message: "An active admin with this email address already exists."
             });
         }
 
@@ -508,6 +515,77 @@ exports.getCurrentUserProfile = async (req, res) => {
         });
     } catch (error) {
         console.error("Error fetching user profile:", error.message);
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+// 8. RESEND ADMIN INVITATION (7-Day Expiry Link)
+exports.resendAdminInvite = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const currentUser = req.user;
+
+        // Fetch admin profile
+        const { data: admin, error: fetchError } = await supabase
+            .from('admins')
+            .select('*')
+            .eq('id', id)
+            .single();
+
+        if (fetchError || !admin) {
+            return res.status(404).json({
+                success: false,
+                message: "Admin profile not found"
+            });
+        }
+
+        // Permission check
+        if (currentUser.role === 'college_admin' && admin.college_id !== currentUser.college_id) {
+            return res.status(403).json({
+                success: false,
+                message: "Access Denied: You can only resend invitations for admins in your college"
+            });
+        }
+
+        // Generate custom activation JWT valid for 7 days
+        const activationToken = jwt.sign(
+            { id: admin.id, userId: admin.id, email: admin.email, role: admin.role },
+            process.env.JWT_SECRET,
+            { expiresIn: '7d' }
+        );
+        const customActionLink = `${process.env.FRONTEND_URL || 'https://placecore.vercel.app'}/set-password?token=${activationToken}`;
+
+        // Dispatch email notification
+        const emailRes = await sendInviteEmail({
+            to: admin.email,
+            name: admin.full_name,
+            actionLink: customActionLink,
+            role: admin.role === 'college_admin' ? 'College Admin' : 'Sub-Admin',
+            templateId: process.env.BREVO_ADMIN_TEMPLATE_ID || 3
+        });
+
+        if (!emailRes.success) {
+            return res.status(500).json({
+                success: false,
+                message: `Failed to dispatch invitation email: ${emailRes.error}`
+            });
+        }
+
+        // Update status to Invited
+        await supabase
+            .from('admins')
+            .update({ status: 'Invited' })
+            .eq('id', id);
+
+        res.status(200).json({
+            success: true,
+            message: `Invitation link successfully resent to ${admin.email} (valid for 7 days)`
+        });
+    } catch (error) {
+        console.error("Error resending admin invite:", error.message);
         res.status(500).json({
             success: false,
             message: error.message

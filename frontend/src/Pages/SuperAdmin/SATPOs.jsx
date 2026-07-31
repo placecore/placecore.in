@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { getTPOs, addTPO, deleteTPO, getColleges } from '../../services/adminService';
-import { Trash2, UserPlus, Mail, Building2, Search, Loader2, UserCog, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Trash2, UserPlus, Mail, Building2, Search, Loader2, UserCog, X, ChevronLeft, ChevronRight, Eye, Phone, Calendar, ShieldCheck } from 'lucide-react';
 
 /* ── Badge ── */
 const Badge = ({ status }) => {
@@ -18,6 +18,75 @@ const Badge = ({ status }) => {
   );
 };
 
+/* ── View TPO Details Modal ── */
+const ViewTPOModal = ({ tpo, colleges, onClose }) => {
+  if (!tpo) return null;
+  const colName = tpo.colleges?.college_name || tpo.college_name || (colleges.find(c => c.id === tpo.college_id)?.college_name) || '—';
+  const colCode = tpo.colleges?.college_code || (colleges.find(c => c.id === tpo.college_id)?.college_code) || '';
+
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 font-sans">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-gray-100 overflow-hidden">
+        {/* Header */}
+        <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-teal-50 text-teal-600 border border-teal-100 flex items-center justify-center font-bold text-lg flex-shrink-0">
+              {(tpo.full_name || tpo.name || 'T').charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-gray-900">{tpo.full_name || tpo.name || 'TPO Profile'}</h3>
+              <p className="text-xs text-teal-600 font-semibold">{tpo.designation || 'Placement Officer'} · {tpo.department || 'Training & Placement'}</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl transition-colors">
+            <X size={16} />
+          </button>
+        </div>
+
+        {/* Details Grid */}
+        <div className="p-6 space-y-4 text-xs">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Official Email</p>
+              <p className="font-bold text-gray-800 truncate mt-0.5">{tpo.email || '—'}</p>
+            </div>
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Phone Number</p>
+              <p className="font-bold text-gray-800 truncate mt-0.5">{tpo.phone || '—'}</p>
+            </div>
+          </div>
+
+          <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-100 space-y-1">
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Assigned Institution</p>
+            <p className="font-bold text-gray-800 text-sm">{colName}</p>
+            {colCode && <p className="text-[10px] font-mono text-gray-400">Code: {colCode}</p>}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Account Status</p>
+              <div className="mt-1"><Badge status={tpo.status} /></div>
+            </div>
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Onboarded Date</p>
+              <p className="font-bold text-gray-800 truncate mt-1">
+                {tpo.created_at ? new Date(tpo.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-3.5 border-t border-gray-100 bg-gray-50/50">
+          <button onClick={onClose} className="w-full py-2 text-xs font-semibold text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 rounded-xl transition-colors">
+            Close View
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const SATPOs = () => {
   const [tpos,         setTpos]         = useState([]);
   const [colleges,     setColleges]     = useState([]);
@@ -25,6 +94,7 @@ const SATPOs = () => {
   const [showModal,    setShowModal]    = useState(false);
   const [searchTerm,   setSearchTerm]   = useState('');
   const [currentPage,  setCurrentPage]  = useState(1);
+  const [selectedTPO,  setSelectedTPO]  = useState(null);
   const itemsPerPage = 6;
 
   const [newTPO, setNewTPO] = useState({ full_name: '', email: '', college_id: '' });
@@ -101,19 +171,19 @@ const SATPOs = () => {
           onClick={() => setShowModal(true)}
           className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition-all shadow-sm shadow-blue-200 hover:-translate-y-px"
         >
-          <UserPlus size={15} /> Create TPO Account
+          <UserPlus size={15} /> Add New TPO
         </button>
       </div>
 
-      {/* Search */}
+      {/* Search Bar */}
       <div className="bg-white rounded-2xl border border-gray-100 p-4">
         <div className="relative max-w-sm">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
           <input
             type="text"
+            placeholder="Search by TPO name or email…"
             value={searchTerm}
-            onChange={e => setSearchTerm(e.target.value)}
-            placeholder="Search by name or email…"
+            onChange={e => { setSearchTerm(e.target.value); setCurrentPage(1); }}
             className="w-full pl-9 pr-4 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400/30 focus:border-blue-400 placeholder-gray-400 transition-all"
           />
         </div>
@@ -121,66 +191,81 @@ const SATPOs = () => {
 
       {/* Table */}
       <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-50 flex items-center gap-2.5">
-          <div className="w-7 h-7 bg-teal-50 text-teal-600 rounded-lg flex items-center justify-center"><UserCog size={14} /></div>
-          <div>
-            <h3 className="text-sm font-semibold text-gray-800">Placement Officers</h3>
-            <p className="text-[11px] text-gray-400">{filteredTPOs.length} officer{filteredTPOs.length !== 1 ? 's' : ''} found</p>
+        <div className="px-5 py-4 border-b border-gray-50 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 bg-teal-50 text-teal-600 rounded-lg flex items-center justify-center">
+              <UserCog size={14} />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-gray-800">Placement Officers</h3>
+              <p className="text-[11px] text-gray-400">Showing {filteredTPOs.length} of {tpos.length} TPOs</p>
+            </div>
           </div>
         </div>
 
         <div className="overflow-x-auto">
-          {currentItems.length === 0 ? (
+          {filteredTPOs.length === 0 ? (
             <div className="py-16 flex flex-col items-center gap-3 text-center">
               <div className="w-12 h-12 bg-gray-50 border border-gray-100 rounded-2xl flex items-center justify-center">
                 <UserCog size={22} className="text-gray-300" />
               </div>
               <p className="text-sm font-semibold text-gray-400">No TPOs found</p>
-              <p className="text-xs text-gray-400">Try creating one or adjusting your search.</p>
             </div>
           ) : (
             <table className="w-full text-sm text-left">
               <thead>
                 <tr className="bg-gray-50/80 text-[11px] font-semibold text-gray-400 uppercase tracking-wider border-b border-gray-100">
-                  <th className="px-5 py-3">Officer</th>
-                  <th className="px-4 py-3">Email</th>
-                  <th className="px-4 py-3">College</th>
+                  <th className="px-5 py-3">TPO Details</th>
+                  <th className="px-4 py-3">Assigned College</th>
+                  <th className="px-4 py-3 text-center">Status</th>
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {currentItems.map(tpo => (
-                  <tr key={tpo.id} className="hover:bg-gray-50/60 transition-colors group">
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-teal-400 to-teal-600 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
-                          {(tpo.full_name || 'T').charAt(0).toUpperCase()}
+                {currentItems.map((tpo, idx) => {
+                  const name    = tpo.full_name || tpo.name || 'TPO User';
+                  const email   = tpo.email || '—';
+                  const colName = tpo.colleges?.college_name || tpo.college_name || (colleges.find(c => c.id === tpo.college_id)?.college_name) || 'N/A';
+                  return (
+                    <tr key={tpo.id || idx} className="hover:bg-gray-50/60 transition-colors">
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-400 to-teal-600 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+                            {name.charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <p className="font-semibold text-gray-800">{name}</p>
+                            <p className="text-xs text-gray-400">{email}</p>
+                          </div>
                         </div>
-                        <span className="font-semibold text-gray-800 text-sm">{tpo.full_name}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="flex items-center gap-2 text-gray-500 text-sm">
-                        <Mail size={13} className="text-gray-400 flex-shrink-0" />
-                        {tpo.email}
-                      </div>
-                    </td>
-                    <td className="px-4 py-4">
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-50 text-gray-700 border border-gray-100">
-                        <Building2 size={11} /> {tpo.colleges?.college_name || 'Unknown'}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      <button
-                        onClick={() => handleDelete(tpo.id)}
-                        className="p-1.5 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors opacity-0 group-hover:opacity-100"
-                        title="Delete TPO"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-4 py-4 text-xs font-semibold text-gray-700">
+                        {colName}
+                      </td>
+                      <td className="px-4 py-4 text-center">
+                        <Badge status={tpo.status} />
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => setSelectedTPO(tpo)}
+                            className="p-1.5 rounded-lg text-gray-300 hover:text-blue-500 hover:bg-blue-50 transition-colors"
+                            title="View TPO Details"
+                          >
+                            <Eye size={15} />
+                          </button>
+                          <button
+                            onClick={() => handleDelete(tpo.id)}
+                            className="p-1.5 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors"
+                            title="Delete TPO"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
@@ -204,6 +289,15 @@ const SATPOs = () => {
           </div>
         )}
       </div>
+
+      {/* View TPO Details Modal */}
+      {selectedTPO && (
+        <ViewTPOModal
+          tpo={selectedTPO}
+          colleges={colleges}
+          onClose={() => setSelectedTPO(null)}
+        />
+      )}
 
       {/* Create TPO Modal */}
       {showModal && (

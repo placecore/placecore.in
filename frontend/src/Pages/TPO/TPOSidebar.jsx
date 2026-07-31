@@ -23,12 +23,15 @@ const TPOSidebar = ({ activeTab, setActiveTab, isOpen, closeSidebar }) => {
     document.head.appendChild(link);
   }, []);
 
-  const handleNav = (id) => { setActiveTab(id); closeSidebar?.(); };
+  const handleNav = (id) => {
+    navigate(`/tpo/${id}`);
+    closeSidebar?.();
+  };
 
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    navigate('/tpo/login');
+    navigate('/tpo/login', { replace: true });
   };
 
   let user = {};

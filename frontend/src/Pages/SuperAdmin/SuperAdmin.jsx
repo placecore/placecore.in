@@ -1,16 +1,11 @@
 import React, { useState } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
 import SASidebar from './SASidebar';
 import SANavbar  from './SANavbar';
-import SADashboard from './SADashboard';
-import SAColleges  from './SAColleges';
-import SATPOs      from './SATPOs';
-import SAStudents  from './SAStudents';
-import SASystem    from './SASystem';
-import SAAdminHierarchy from './SAAdminHierarchy';
 import { usePermissions } from '../../context/PermissionsContext';
 
 // Permission Guard: Shows "Access Denied" if user can't view a module
-const ModuleGuard = ({ module, children }) => {
+export const ModuleGuard = ({ module, children }) => {
   const { canView, isSuperAdmin } = usePermissions();
 
   if (!isSuperAdmin() && !canView(module)) {
@@ -31,8 +26,12 @@ const ModuleGuard = ({ module, children }) => {
 };
 
 const SuperAdmin = () => {
-  const [activeTab,   setActiveTab]   = useState('dashboard');
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Derive active tab from route path (e.g., /superadmin/colleges -> 'colleges')
+  const pathSegment = location.pathname.split('/')[2];
+  const activeTab = pathSegment || 'dashboard';
 
   return (
     <div className="flex h-screen bg-[#f3f5f8] overflow-hidden font-sans text-gray-900">
@@ -40,7 +39,6 @@ const SuperAdmin = () => {
       {/* ── Fixed Sidebar ── */}
       <SASidebar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
@@ -56,12 +54,7 @@ const SuperAdmin = () => {
 
         {/* ── Only this scrolls ── */}
         <main className="flex-1 overflow-y-auto p-6">
-          {activeTab === 'dashboard'       && <ModuleGuard module="dashboard"><SADashboard changeTab={setActiveTab} /></ModuleGuard>}
-          {activeTab === 'colleges'        && <ModuleGuard module="colleges"><SAColleges /></ModuleGuard>}
-          {activeTab === 'tpos'            && <ModuleGuard module="tpos"><SATPOs /></ModuleGuard>}
-          {activeTab === 'students'        && <ModuleGuard module="students"><SAStudents /></ModuleGuard>}
-          {activeTab === 'system'          && <ModuleGuard module="system"><SASystem /></ModuleGuard>}
-          {activeTab === 'admin_hierarchy' && <ModuleGuard module="admin_hierarchy"><SAAdminHierarchy /></ModuleGuard>}
+          <Outlet />
         </main>
 
       </div>

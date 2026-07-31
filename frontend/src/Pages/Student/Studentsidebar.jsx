@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Briefcase, FileText, Bell, User, LogOut, X } from 'lucide-react';
  
 const NAV = [
@@ -9,14 +10,15 @@ const NAV = [
   { id: 'profile',      label: 'My Profile',    icon: User            },
 ];
  
-const StudentSidebar = ({ activeTab, setActiveTab, isOpen, closeSidebar }) => {
+const StudentSidebar = ({ activeTab, isOpen, closeSidebar }) => {
+  const navigate = useNavigate();
   let user = {};
   try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch { user = {}; }
  
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    window.location.href = '/login';
+    navigate('/login', { replace: true });
   };
  
   const Content = () => (
@@ -49,7 +51,7 @@ const StudentSidebar = ({ activeTab, setActiveTab, isOpen, closeSidebar }) => {
           const active = activeTab === id;
           return (
             <button key={id}
-              onClick={() => { setActiveTab(id); closeSidebar(); }}
+              onClick={() => { navigate(`/student/${id}`); closeSidebar?.(); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
                 active
                   ? 'bg-violet-600 text-white shadow-sm shadow-violet-200'

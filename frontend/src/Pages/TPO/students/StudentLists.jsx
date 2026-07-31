@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Plus, Trash2, Upload, Loader2, GraduationCap, Edit } from 'lucide-react';
+import { Search, Plus, Trash2, Upload, Loader2, GraduationCap, Edit, Eye, X, CheckCircle2 } from 'lucide-react';
 import { getStudents, deleteStudent } from '../../../services/tpoService';
 import AddStudent from './AddStudent';
 import BulkUpload from './BulkUpload';
 
 const StatusBadge = ({ status }) => {
-  const normalizedStatus = status?.toLowerCase() === 'placed' ? 'Placed' : 'Unplaced';
+  const normalizedStatus = (status || '').toUpperCase() === 'PLACED' ? 'Placed' : 'Unplaced';
   const s = normalizedStatus === 'Placed'
     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
     : 'bg-amber-50 text-amber-700 border border-amber-200';
@@ -19,6 +19,66 @@ const StatusBadge = ({ status }) => {
   );
 };
 
+/* ── View/Edit Student Modal ── */
+const ViewStudentModal = ({ student, onClose }) => {
+  if (!student) return null;
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 font-sans">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-gray-100 overflow-hidden">
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 border border-teal-100 flex items-center justify-center font-bold text-base flex-shrink-0">
+              {(student.full_name || 'S').charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-gray-900">{student.full_name || 'Student Record'}</h3>
+              <p className="text-xs text-gray-400 font-medium">{student.personal_email || student.email || '—'}</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl transition-colors">
+            <X size={16} />
+          </button>
+        </div>
+
+        {/* Content */}
+        <div className="p-6 space-y-4 text-xs">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Enrollment No.</p>
+              <p className="font-bold text-gray-800 mt-0.5">{student.enrollment_number || '—'}</p>
+            </div>
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Branch</p>
+              <p className="font-bold text-gray-800 mt-0.5">{student.branch || 'General'}</p>
+            </div>
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Graduation Year</p>
+              <p className="font-bold text-gray-800 mt-0.5">{student.graduation_year || '—'}</p>
+            </div>
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Current CGPA</p>
+              <p className="font-bold text-teal-600 mt-0.5">{student.cgpa !== null && student.cgpa !== undefined ? student.cgpa : '0.00'}</p>
+            </div>
+          </div>
+
+          <div className="bg-gray-50 p-3 rounded-xl border border-gray-100 flex items-center justify-between">
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Placement Status</p>
+            <StatusBadge status={student.placement_status} />
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-3.5 border-t border-gray-100 bg-gray-50/50">
+          <button onClick={onClose} className="w-full py-2 text-xs font-semibold text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 rounded-xl transition-colors">
+            Close Details
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const StudentLists = () => {
   const [view, setView] = useState('list');
   const [students, setStudents] = useState([]);
@@ -26,13 +86,13 @@ const StudentLists = () => {
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedStudent, setSelectedStudent] = useState(null);
 
   const fetchStudents = async () => {
     setLoading(true);
     setError('');
     try {
       const data = await getStudents();
-      // Handle different possible response structures
       setStudents(Array.isArray(data) ? data : data.students || []);
     } catch (err) {
       setError('Failed to load students. Please try again.');
@@ -154,7 +214,6 @@ const StudentLists = () => {
                 {filtered.map(s => {
                   const id = s.id || s._id;
                   const name = s.full_name || 'N/A';
-                  // ✅ FIX: Using graduation_year for subtitle, not CGPA column
                   const batchInfo = `${s.branch || 'General'} • ${s.graduation_year || '—'}`;
                   
                   return (
@@ -175,7 +234,6 @@ const StudentLists = () => {
                           {batchInfo}
                         </span>
                       </td>
-                      {/* ✅ FIX: Strict check for CGPA to avoid Graduation Year fallback */}
                       <td className="px-4 py-4 font-semibold text-gray-800">
                         {s.cgpa !== null && s.cgpa !== undefined ? s.cgpa : '0.00'}
                       </td>
@@ -184,8 +242,12 @@ const StudentLists = () => {
                       </td>
                       <td className="px-5 py-4 text-right">
                         <div className="flex items-center justify-end gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <button className="p-1.5 rounded-lg text-gray-300 hover:text-blue-500 hover:bg-blue-50 transition-colors" title="Edit Profile">
-                            <Edit size={14} />
+                          <button
+                            onClick={() => setSelectedStudent(s)}
+                            className="p-1.5 rounded-lg text-gray-300 hover:text-blue-500 hover:bg-blue-50 transition-colors"
+                            title="View / Edit Details"
+                          >
+                            <Eye size={14} />
                           </button>
                           <button
                             onClick={() => handleDelete(id)}
@@ -205,15 +267,19 @@ const StudentLists = () => {
           )}
         </div>
 
-        {/* Footer / Pagination Placeholder */}
+        {/* Footer */}
         <div className="px-5 py-3 border-t border-gray-50 bg-gray-50/40 flex items-center justify-between">
           <p className="text-[11px] text-gray-400">Showing {filtered.length} of {students.length} students</p>
-          <div className="flex gap-2">
-            <button disabled className="px-3 py-1.5 text-xs font-semibold border border-gray-200 rounded-lg text-gray-300 disabled:opacity-50">Previous</button>
-            <button className="px-3 py-1.5 text-xs font-semibold border border-gray-200 rounded-lg text-gray-500 hover:bg-gray-100 transition-colors">Next</button>
-          </div>
         </div>
       </div>
+
+      {/* Student View Modal */}
+      {selectedStudent && (
+        <ViewStudentModal
+          student={selectedStudent}
+          onClose={() => setSelectedStudent(null)}
+        />
+      )}
     </div>
   );
 };

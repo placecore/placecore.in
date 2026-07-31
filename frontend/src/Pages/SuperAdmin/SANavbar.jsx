@@ -4,11 +4,13 @@ import { Bell, Search, ChevronRight, Menu, X, LogOut, Building2, UserCog, AlertC
 import { getColleges, getTPOs } from '../../services/adminService';
  
 const PAGE_LABELS = {
-  dashboard: 'Dashboard',
-  colleges:  'Colleges',
-  tpos:      'TPOs',
-  students:  'Students',
-  system:    'System',
+  dashboard:       'Dashboard',
+  colleges:        'Colleges',
+  tpos:            'TPOs',
+  drives:          'Placement Drives',
+  students:        'Students',
+  system:          'System',
+  admin_hierarchy: 'Admin Hierarchy',
 };
  
 /* ── helpers ── */

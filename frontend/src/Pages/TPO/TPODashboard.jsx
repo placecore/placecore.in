@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Users, Briefcase, CheckCircle, Clock, Bell, User, ArrowRight, Loader2 } from 'lucide-react';
 import TPONavbar         from './TPONavbar';
 import TPOSidebar        from './TPOSidebar';
@@ -9,8 +10,12 @@ import Reports           from './Reports';
 import TPONotices        from './TPONotices';
 import TPOProfile        from './TPOProfile';
 import { getDrives, getStudents } from '../../services/tpoService';
- 
-const DashboardHome = ({ setActiveTab, setSelectedDrive }) => {
+
+export { StudentLists, DriveList, TrackApplications, Reports, TPONotices, TPOProfile };
+
+export const DashboardHome = ({ setActiveTab: externalSetActiveTab, setSelectedDrive }) => {
+  const navigate = useNavigate();
+  const setActiveTab = externalSetActiveTab || ((tab) => navigate(`/tpo/${tab}`));
   let user = {};
   try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch { user = {}; }
  
@@ -27,19 +32,28 @@ const DashboardHome = ({ setActiveTab, setSelectedDrive }) => {
           getStudents().catch(() => []),
         ]);
  
-        const drives   = drivesRes?.drives ?? [];
-        const students = Array.isArray(studentsRes) ? studentsRes : studentsRes?.data ?? [];
- 
-        const activeDrives = drives.filter(d => d.status === 'Open' || d.status === 'Active' || d.status === 'Interviewing');
-        const placed       = students.filter(s => s.status === 'Placed').length;
- 
+        const drives   = drivesRes?.drives ?? (Array.isArray(drivesRes) ? drivesRes : []);
+        const students = Array.isArray(studentsRes) ? studentsRes : (studentsRes?.data ?? []);
+
+        const getDriveSt = (d) => (d.calculated_status || d.status || 'Active').toUpperCase();
+
+        const activeDrives = drives.filter(d => {
+          const st = getDriveSt(d);
+          return st === 'OPEN' || st === 'ACTIVE' || st === 'INTERVIEWING';
+        });
+        const openDrives = drives.filter(d => {
+          const st = getDriveSt(d);
+          return st === 'OPEN' || st === 'ACTIVE';
+        });
+        const placed = students.filter(s => (s.placement_status || s.status || '').toUpperCase() === 'PLACED').length;
+
         setStats({
           students: students.length,
           placed,
           drives:   activeDrives.length,
-          pending:  drives.filter(d => d.status === 'Open').length,
+          pending:  openDrives.length,
         });
-        setRecentDrives(drives.slice(0, 3));
+        setRecentDrives(drives.slice(0, 5));
       } catch (e) {
         console.error('Dashboard load error:', e);
       } finally {
@@ -48,23 +62,20 @@ const DashboardHome = ({ setActiveTab, setSelectedDrive }) => {
     };
     load();
   }, []);
- 
+
   const STATS = [
     { label: 'Total Students',  value: loadingStats ? '…' : stats.students.toString(), icon: Users,       bg: 'bg-violet-50',  text: 'text-violet-600'  },
     { label: 'Placed Students', value: loadingStats ? '…' : stats.placed.toString(),   icon: CheckCircle, bg: 'bg-emerald-50', text: 'text-emerald-600' },
     { label: 'Active Drives',   value: loadingStats ? '…' : stats.drives.toString(),   icon: Briefcase,   bg: 'bg-teal-50',    text: 'text-teal-600'    },
     { label: 'Open Drives',     value: loadingStats ? '…' : stats.pending.toString(),  icon: Clock,       bg: 'bg-amber-50',   text: 'text-amber-600'   },
   ];
- 
+
   const statusCls = (status) => {
-    const map = {
-      Open:         'bg-emerald-50 text-emerald-700 border-emerald-200',
-      Active:       'bg-emerald-50 text-emerald-700 border-emerald-200',
-      Interviewing: 'bg-amber-50 text-amber-700 border-amber-200',
-      Completed:    'bg-gray-50 text-gray-500 border-gray-200',
-      Closed:       'bg-red-50 text-red-600 border-red-200',
-    };
-    return map[status] || map.Completed;
+    const st = (status || '').toUpperCase();
+    if (st === 'OPEN' || st === 'ACTIVE') return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+    if (st === 'INTERVIEWING') return 'bg-amber-50 text-amber-700 border-amber-200';
+    if (st === 'COMPLETED') return 'bg-gray-50 text-gray-500 border-gray-200';
+    return 'bg-blue-50 text-blue-700 border-blue-200';
   };
  
   return (
@@ -118,7 +129,7 @@ const DashboardHome = ({ setActiveTab, setSelectedDrive }) => {
                 <p className="text-xs text-gray-400 text-center py-6">No drives yet. <button onClick={() => setActiveTab('drives')} className="text-teal-600 font-semibold hover:underline">Post one now</button></p>
               ) : recentDrives.map(d => (
                 <div key={d.id}
-                  onClick={() => { setSelectedDrive(d); setActiveTab('applications'); }}
+                  onClick={() => { setSelectedDrive?.(d); setActiveTab('applications'); }}
                   className="flex items-center gap-3 p-3 rounded-xl hover:bg-gray-50 transition-colors border border-gray-50 cursor-pointer">
                   <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-400 to-teal-600 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
                     {(d.company_name || d.company || '?').charAt(0).toUpperCase()}
@@ -164,7 +175,9 @@ const DashboardHome = ({ setActiveTab, setSelectedDrive }) => {
 };
  
 // Separate component to load recent students
-const RecentStudents = ({ setActiveTab }) => {
+const RecentStudents = ({ setActiveTab: externalSetActiveTab }) => {
+  const navigate = useNavigate();
+  const setActiveTab = externalSetActiveTab || ((tab) => navigate(`/tpo/${tab}`));
   const [students, setStudents] = useState([]);
   const [loading,  setLoading]  = useState(true);
  
@@ -218,48 +231,22 @@ const RecentStudents = ({ setActiveTab }) => {
 };
  
 const TPODashboard = () => {
-  const [sidebarOpen,   setSidebarOpen]   = useState(false);
-  const [activeTab,     setActiveTab]     = useState('dashboard');
-  const [selectedDrive, setSelectedDrive] = useState(null);
- 
-  const renderContent = () => {
-    switch (activeTab) {
-      case 'dashboard':
-        return <DashboardHome setActiveTab={setActiveTab} setSelectedDrive={setSelectedDrive} />;
-      case 'students':
-        return <StudentLists />;
-      case 'drives':
-        return (
-          <DriveList
-            onViewApplications={(drive) => {
-              setSelectedDrive(drive);
-              setActiveTab('applications');
-            }}
-          />
-        );
-      case 'applications':
-        return <TrackApplications selectedDrive={selectedDrive} onClear={() => setSelectedDrive(null)} />;
-      case 'notices':
-        return <TPONotices />;
-      case 'profile':
-        return <TPOProfile />;
-      case 'reports':
-        return <Reports />;
-      default:
-        return <DashboardHome setActiveTab={setActiveTab} setSelectedDrive={setSelectedDrive} />;
-    }
-  };
- 
+  const location = useLocation();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  
+  const pathSegment = location.pathname.split('/')[2];
+  const activeTab = pathSegment || 'dashboard';
+
   return (
     <div className="flex h-screen bg-[#f3f5f8] overflow-hidden font-sans text-gray-900">
       <TPOSidebar
-        activeTab={activeTab} setActiveTab={setActiveTab}
+        activeTab={activeTab}
         isOpen={sidebarOpen} closeSidebar={() => setSidebarOpen(false)}
       />
       <div className="flex flex-col flex-1 min-w-0 lg:ml-[228px]">
         <TPONavbar activeTab={activeTab} onMenuClick={() => setSidebarOpen(true)} />
         <main className="flex-1 overflow-y-auto p-6">
-          {renderContent()}
+          <Outlet />
         </main>
       </div>
     </div>

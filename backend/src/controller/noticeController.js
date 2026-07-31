@@ -35,14 +35,30 @@ exports.createNotice = async (req, res) => {
             if (data.length === 0) return res.status(404).json({ message: "Notice not found or unauthorized." });
             result = { message: "Notice updated successfully!", data: data[0] };
         } else {
-            // --- CREATE LOGIC ---
             const { data, error } = await supabase
                 .from('notices')
                 .insert([noticeData])
                 .select();
 
             if (error) throw error;
-            result = { message: "Notice created successfully!", data: data[0] };
+
+            // Query total recipient count
+            const { count: studentCount } = await supabase
+                .from('students')
+                .select('id', { count: 'exact', head: true })
+                .eq('college_id', college_id);
+
+            const recipientCount = studentCount || 0;
+            const warningMessage = recipientCount === 0 
+                ? "Broadcast created, but 0 eligible students matched your college roster." 
+                : null;
+
+            result = { 
+                message: "Notice created successfully!", 
+                data: data ? data[0] : null,
+                recipient_count: recipientCount,
+                warning: warningMessage
+            };
         }
 
         res.status(200).json(result);

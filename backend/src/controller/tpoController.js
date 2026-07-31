@@ -17,12 +17,14 @@ exports.activateAccount = async (req, res) => {
 
         const token = authHeader.split(' ')[1];
         let userId = null;
+        let userEmail = null;
         let userRole = 'student';
 
         // 2. Try verifying token via custom JWT first (resilient against email bot scanners)
         try {
             const decoded = jwt.verify(token, process.env.JWT_SECRET);
             userId = decoded.id || decoded.userId;
+            userEmail = decoded.email;
             if (decoded.role) userRole = decoded.role;
         } catch (jwtErr) {
             // Fallback to Supabase Auth token
@@ -31,15 +33,29 @@ exports.activateAccount = async (req, res) => {
                 return res.status(401).json({ message: "Invalid or expired activation link." });
             }
             userId = user.id;
+            userEmail = user.email;
             userRole = user.user_metadata?.role || 'tpo';
         }
 
+        if (!userId) {
+            return res.status(401).json({ message: "User ID not found in token." });
+        }
+
         // 3. Check if account is ALREADY Active (Enforce Single-Use Set Password)
-        const [adminCheck, tpoCheck, studentCheck] = await Promise.all([
-            supabase.from('admins').select('status, role').eq('id', userId).maybeSingle(),
-            supabase.from('tpos').select('status').eq('id', userId).maybeSingle(),
-            supabase.from('students').select('status').eq('id', userId).maybeSingle()
-        ]);
+        let adminCheck = await supabase.from('admins').select('id, status, role, email').eq('id', userId).maybeSingle();
+        if (!adminCheck.data && userEmail) {
+            adminCheck = await supabase.from('admins').select('id, status, role, email').eq('email', userEmail).maybeSingle();
+        }
+
+        let tpoCheck = await supabase.from('tpos').select('id, status, email').eq('id', userId).maybeSingle();
+        if (!tpoCheck.data && userEmail) {
+            tpoCheck = await supabase.from('tpos').select('id, status, email').eq('email', userEmail).maybeSingle();
+        }
+
+        let studentCheck = await supabase.from('students').select('id, status, personal_email').eq('id', userId).maybeSingle();
+        if (!studentCheck.data && userEmail) {
+            studentCheck = await supabase.from('students').select('id, status, personal_email').eq('personal_email', userEmail).maybeSingle();
+        }
 
         const existingRecord = adminCheck.data || tpoCheck.data || studentCheck.data;
         if (existingRecord?.status === 'Active') {
@@ -60,7 +76,7 @@ exports.activateAccount = async (req, res) => {
         const { error: pwdError } = await supabase.auth.admin.updateUserById(userId, {
             password: password,
             email_confirm: true,
-            user_metadata: { status: 'Active' }
+            user_metadata: { status: 'Active', is_active: true }
         });
 
         if (pwdError) {
@@ -68,12 +84,22 @@ exports.activateAccount = async (req, res) => {
             return res.status(400).json({ message: "Failed to update password: " + pwdError.message });
         }
 
-        // 5. Update Status to 'Active' across DB tables
-        await Promise.all([
+        // 5. Update Status to 'Active' across DB tables (by both ID and Email)
+        const updatePromises = [
             supabase.from('admins').update({ status: 'Active' }).eq('id', userId),
             supabase.from('tpos').update({ status: 'Active' }).eq('id', userId),
             supabase.from('students').update({ status: 'Active', is_active: true }).eq('id', userId)
-        ]);
+        ];
+
+        if (userEmail) {
+            updatePromises.push(
+                supabase.from('admins').update({ status: 'Active' }).eq('email', userEmail),
+                supabase.from('tpos').update({ status: 'Active' }).eq('email', userEmail),
+                supabase.from('students').update({ status: 'Active', is_active: true }).eq('personal_email', userEmail)
+            );
+        }
+
+        await Promise.all(updatePromises);
 
         // 6. Success Response
         return res.status(200).json({ 
@@ -87,26 +113,33 @@ exports.activateAccount = async (req, res) => {
     }
 };
 
-// 2. GET Students
+// 2. GET Students (Scoped to TPO's college_id)
 exports.getStudents = async (req, res) => {
     try {
-        const { data, error } = await supabase
+        const college_id = req.user?.college_id;
+        let query = supabase
             .from('students')
-            .select('id,full_name,email,enrollment_number,branch,graduation_year')
-            .order('full_name', { ascending: true })
+            .select('id, full_name, personal_email, enrollment_number, branch, graduation_year, cgpa, placement_status, status, approval_status, created_at')
             .order('created_at', { ascending: false });
 
+        if (college_id) {
+            query = query.eq('college_id', college_id);
+        }
+
+        const { data, error } = await query;
+
         if (error) throw error;
-        res.json(data);
+        res.status(200).json(data || []);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        console.error("Error fetching students for TPO:", error.message);
+        res.status(500).json({ message: error.message });
     }
 };
 
 // 3. ADD student 
 exports.addStudent = async (req, res) => {
     try {
-        const { full_name, enrollment_number, graduation_year, email, phone, branch } = req.body;
+        const { full_name, enrollment_number, graduation_year, email, phone, branch, cgpa } = req.body;
 
         // 1. Get college_id from authenticated TPO (middleware)
         const college_id = req.user.college_id;
@@ -177,10 +210,11 @@ exports.addStudent = async (req, res) => {
                 id: inviteData.user.id, // Linking with Auth ID
                 full_name: formattedName, 
                 personal_email: email, 
-                phone,
+                phone: phone || null,
                 enrollment_number,
-                graduation_year: parseInt(graduation_year),
+                graduation_year: parseInt(graduation_year) || 2026,
                 branch,
+                cgpa: cgpa !== undefined && cgpa !== null && cgpa !== '' ? parseFloat(cgpa) : 0,
                 college_id, 
                 status: 'Invited',
                 placement_status: 'UNPLACED' // Default status
@@ -430,5 +464,46 @@ exports.updateTPOProfile = async (req, res) => {
     } catch (error) {
         console.error("Internal Server Error:", error.message);
         res.status(500).json({ message: "Internal Server Error", error: error.message });
+    }
+};
+
+// 8. Get All Applications for TPO's College
+exports.getCollegeApplications = async (req, res) => {
+    try {
+        const college_id = req.user.college_id;
+        if (!college_id) {
+            return res.status(403).json({ message: "College ID missing in token." });
+        }
+
+        const { data, error } = await supabase
+            .from('applications')
+            .select(`
+                id,
+                status,
+                applied_at,
+                placement_drives (
+                    id,
+                    company_name,
+                    job_role,
+                    work_locations
+                ),
+                students (
+                    id,
+                    full_name,
+                    personal_email,
+                    branch,
+                    cgpa,
+                    enrollment_number
+                )
+            `)
+            .eq('college_id', college_id)
+            .order('applied_at', { ascending: false });
+
+        if (error) throw error;
+
+        res.status(200).json({ success: true, applications: data || [] });
+    } catch (error) {
+        console.error("Error fetching college applications:", error.message);
+        res.status(500).json({ message: error.message });
     }
 };

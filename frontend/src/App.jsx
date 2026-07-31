@@ -1,21 +1,45 @@
 import React, { useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import StudentLogin      from './Pages/Student/Login';
-import StudentDashboard  from './Pages/Student/StudentDashboard';
-import SuperAdmin        from './Pages/SuperAdmin/SuperAdmin';
+import StudentDashboard, {
+  StudentDashboardHome,
+  ActiveDrives,
+  MyApplications,
+  StudentNotices,
+  StudentProfile
+} from './Pages/Student/StudentDashboard';
+import SuperAdmin, { ModuleGuard } from './Pages/SuperAdmin/SuperAdmin';
+import SADashboard from './Pages/SuperAdmin/SADashboard';
+import SAColleges  from './Pages/SuperAdmin/SAColleges';
+import SATPOs      from './Pages/SuperAdmin/SATPOs';
+import SADrives    from './Pages/SuperAdmin/SADrives';
+import SAStudents  from './Pages/SuperAdmin/SAStudents';
+import SASystem    from './Pages/SuperAdmin/SASystem';
+import SAAdminHierarchy from './Pages/SuperAdmin/SAAdminHierarchy';
 import SALogin           from './Pages/SuperAdmin/SALogin';
 import TPOLogin          from './Pages/TPO/TPOLogin';
-import TPODashboard      from './Pages/TPO/TPODashboard';
+import TPODashboard, {
+  DashboardHome as TPODashboardHome,
+  StudentLists,
+  DriveList,
+  TrackApplications,
+  TPONotices,
+  TPOProfile,
+  Reports
+} from './Pages/TPO/TPODashboard';
 import SetPassword       from './Auth/SetPassword';
+import ErrorBoundary     from './components/ErrorBoundary';
 
 // ── Protected Route ──────────────────────────────────────────────────────────
-const ProtectedRoute = ({ children, role, redirectTo }) => {
+const ProtectedRoute = ({ children, allowedRoles, redirectTo }) => {
   const token = localStorage.getItem('token');
   let user = {};
   try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch { user = {}; }
 
   if (!token) return <Navigate to={redirectTo} replace />;
-  if (role && user.role && user.role !== role) return <Navigate to={redirectTo} replace />;
+  if (allowedRoles && allowedRoles.length > 0 && user.role && !allowedRoles.includes(user.role)) {
+    return <Navigate to={redirectTo} replace />;
+  }
 
   return children;
 };
@@ -23,7 +47,7 @@ const ProtectedRoute = ({ children, role, redirectTo }) => {
 function App() {
   const navigate = useNavigate();
 
-  // Redirect to /set-password if Supabase auth hash/query (error or access_token) lands on root '/' or other routes
+  // Redirect to /set-password if Supabase auth hash/query lands on other routes
   useEffect(() => {
     const hash = window.location.hash;
     const search = window.location.search;
@@ -37,38 +61,71 @@ function App() {
   }, [navigate]);
 
   return (
-    <Routes>
-      {/* Public */}
-      <Route path="/" element={<StudentLogin />} />
-      <Route path="/login" element={<StudentLogin />} />
-      <Route path="/superadmin/login" element={<SALogin />} />
-      <Route path="/tpo/login" element={<TPOLogin />} />
-      <Route path="/set-password" element={<SetPassword />} />
- 
-      {/* Protected: Super Admin */}
-      <Route path="/superadmin/*" element={
-        <ProtectedRoute redirectTo="/superadmin/login">
-          <SuperAdmin />
-        </ProtectedRoute>
-      } />
- 
-      {/* Protected: TPO */}
-      <Route path="/tpo/dashboard" element={
-        <ProtectedRoute role="tpo" redirectTo="/tpo/login">
-          <TPODashboard />
-        </ProtectedRoute>
-      } />
- 
-      {/* Protected: Student */}
-      <Route path="/student/dashboard" element={
-        <ProtectedRoute role="student" redirectTo="/login">
-          <StudentDashboard />
-        </ProtectedRoute>
-      } />
- 
-      {/* Fallback */}
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <ErrorBoundary>
+      <Routes>
+        {/* Public */}
+        <Route path="/" element={<StudentLogin />} />
+        <Route path="/login" element={<StudentLogin />} />
+        <Route path="/superadmin/login" element={<SALogin />} />
+        <Route path="/tpo/login" element={<TPOLogin />} />
+        <Route path="/set-password" element={<SetPassword />} />
+   
+        {/* Protected: Super Admin / Admin Hierarchy Nested Routes */}
+        <Route path="/superadmin" element={
+          <ProtectedRoute allowedRoles={['super_admin', 'college_admin', 'sub_admin']} redirectTo="/superadmin/login">
+            <SuperAdmin />
+          </ProtectedRoute>
+        }>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<ModuleGuard module="dashboard"><SADashboard /></ModuleGuard>} />
+          <Route path="colleges" element={<ModuleGuard module="colleges"><SAColleges /></ModuleGuard>} />
+          <Route path="tpos" element={<ModuleGuard module="tpos"><SATPOs /></ModuleGuard>} />
+          <Route path="drives" element={<ModuleGuard module="drives"><SADrives /></ModuleGuard>} />
+          <Route path="students" element={<ModuleGuard module="students"><SAStudents /></ModuleGuard>} />
+          <Route path="system" element={<ModuleGuard module="system"><SASystem /></ModuleGuard>} />
+          <Route path="admin_hierarchy" element={<ModuleGuard module="admin_hierarchy"><SAAdminHierarchy /></ModuleGuard>} />
+          <Route path="*" element={<Navigate to="dashboard" replace />} />
+        </Route>
+
+        {/* Alias routes */}
+        <Route path="/college-admin/*" element={<Navigate to="/superadmin/dashboard" replace />} />
+   
+        {/* Protected: TPO Nested Routes */}
+        <Route path="/tpo" element={
+          <ProtectedRoute allowedRoles={['tpo']} redirectTo="/tpo/login">
+            <TPODashboard />
+          </ProtectedRoute>
+        }>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<TPODashboardHome />} />
+          <Route path="students" element={<StudentLists />} />
+          <Route path="drives" element={<DriveList />} />
+          <Route path="applications" element={<TrackApplications />} />
+          <Route path="notices" element={<TPONotices />} />
+          <Route path="profile" element={<TPOProfile />} />
+          <Route path="reports" element={<Reports />} />
+          <Route path="*" element={<Navigate to="dashboard" replace />} />
+        </Route>
+   
+        {/* Protected: Student Nested Routes */}
+        <Route path="/student" element={
+          <ProtectedRoute allowedRoles={['student']} redirectTo="/login">
+            <StudentDashboard />
+          </ProtectedRoute>
+        }>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<StudentDashboardHome />} />
+          <Route path="drives" element={<ActiveDrives />} />
+          <Route path="applications" element={<MyApplications />} />
+          <Route path="notices" element={<StudentNotices />} />
+          <Route path="profile" element={<StudentProfile />} />
+          <Route path="*" element={<Navigate to="dashboard" replace />} />
+        </Route>
+   
+        {/* Fallback */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </ErrorBoundary>
   );
 }
  

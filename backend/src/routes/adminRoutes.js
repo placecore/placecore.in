@@ -34,4 +34,13 @@ router.post('/add-college', checkModulePermission('colleges', 'create'), adminCo
 // 6. DELETE A COLLEGE (Requires 'delete' permission for 'colleges' module)
 router.delete('/delete-college/:id', checkModulePermission('colleges', 'delete'), adminController.deleteCollege);
 
+// 7. GET DASHBOARD STATS (Aggregated Colleges, TPOs, Students)
+router.get('/dashboard-stats', checkModulePermission('colleges', 'view'), adminController.getDashboardStats);
+
+// 8. GET ALL STUDENTS (Requires 'view' permission for 'students' module)
+router.get('/get-students', checkModulePermission('students', 'view'), adminController.getStudents);
+
+// 9. GET ALL DRIVES FOR ADMIN
+router.get('/get-drives', checkModulePermission('colleges', 'view'), adminController.getAllDrives);
+
 module.exports = router;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Briefcase, FileText, CheckCircle, Clock, ArrowRight, Loader2, Bell, GraduationCap, Calendar } from 'lucide-react';
 import { getDrives, getMyApplications } from '../../services/studentService';
  
@@ -24,7 +25,9 @@ const StatusBadge = ({ status }) => {
   );
 };
  
-const StudentDashboardHome = ({ setActiveTab }) => {
+const StudentDashboardHome = ({ setActiveTab: externalSetActiveTab }) => {
+  const navigate = useNavigate();
+  const setActiveTab = externalSetActiveTab || ((tab) => navigate(`/student/${tab}`));
   let user = {};
   try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch { user = {}; }
  

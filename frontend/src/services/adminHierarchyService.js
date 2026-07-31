@@ -18,6 +18,7 @@ const API_URL = getBaseURL();
 // Create secure Axios instance
 const adminHierarchyAPI = axios.create({
   baseURL: API_URL,
+  timeout: 15000,
 });
 
 // Request Interceptor: Attach token
@@ -90,6 +91,12 @@ export const updateAdmin = async (id, adminData) => {
 // Delete Admin
 export const deleteAdmin = async (id) => {
   const response = await adminHierarchyAPI.delete(`/admins/${id}`);
+  return response.data;
+};
+
+// Resend Admin Invitation Link (Upper layer manual resend)
+export const resendAdminInvite = async (id) => {
+  const response = await adminHierarchyAPI.post(`/admins/${id}/resend-invite`);
   return response.data;
 };
 

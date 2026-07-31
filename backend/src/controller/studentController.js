@@ -1,4 +1,5 @@
 const supabase = require('../config/supabaseAdmin');
+const jwt = require('jsonwebtoken');
 
 // 1. Activate account
 exports.activateAccount = async (req, res) => {
@@ -6,49 +7,61 @@ exports.activateAccount = async (req, res) => {
         const { password } = req.body;
         const authHeader = req.headers.authorization;
 
-        // 1. Check if Token exists
         if (!authHeader || !authHeader.startsWith('Bearer ')) {
             return res.status(401).json({ message: "No activation token provided." });
         }
 
         const token = authHeader.split(' ')[1];
+        let userId = null;
+        let userEmail = null;
 
-        // 2. Verify the Token with Supabase
-        // Note: Ye tabhi kaam karega jab aapke paas valid session access_token ho
-        const { data: { user }, error: authError } = await supabase.auth.getUser(token);
-
-        if (authError || !user) {
-            console.error("Auth User Fetch Error:", authError?.message);
-            return res.status(401).json({ message: "Invalid or expired activation link." });
+        try {
+            const decoded = jwt.verify(token, process.env.JWT_SECRET);
+            userId = decoded.id || decoded.userId;
+            userEmail = decoded.email;
+        } catch (jwtErr) {
+            const { data: { user }, error: authError } = await supabase.auth.getUser(token);
+            if (authError || !user) {
+                return res.status(401).json({ message: "Invalid or expired activation link." });
+            }
+            userId = user.id;
+            userEmail = user.email;
         }
 
-        const userId = user.id;
+        if (!userId) {
+            return res.status(401).json({ message: "User ID not found in token." });
+        }
 
-        // 3. Update the Student's Password and Metadata in Supabase Auth
         const { error: pwdError } = await supabase.auth.admin.updateUserById(userId, {
             password: password,
-            email_confirm: true, // Email ko verified mark karna zaroori hai
-            user_metadata: { 
-                is_active: true,
-                role: 'student' 
-            }
+            email_confirm: true,
+            user_metadata: { is_active: true, status: 'Active', role: 'student' }
         });
 
         if (pwdError) {
             console.error("Auth Update Error:", pwdError.message);
-            return res.status(400).json({ message: "Failed to update password." });
+            return res.status(400).json({ message: "Failed to update password: " + pwdError.message });
         }
 
-        // 4. Update Status to 'Active' across DB tables
-        await Promise.all([
-            supabase.from('students').update({ status: 'Active', is_active: true, placement_status: 'UNPLACED' }).eq('id', userId),
+        const updatePromises = [
+            supabase.from('students').update({ status: 'Active', is_active: true }).eq('id', userId),
             supabase.from('admins').update({ status: 'Active' }).eq('id', userId),
             supabase.from('tpos').update({ status: 'Active' }).eq('id', userId)
-        ]);
+        ];
 
-        // 5. Success Response
+        if (userEmail) {
+            updatePromises.push(
+                supabase.from('students').update({ status: 'Active', is_active: true }).eq('personal_email', userEmail),
+                supabase.from('admins').update({ status: 'Active' }).eq('email', userEmail),
+                supabase.from('tpos').update({ status: 'Active' }).eq('email', userEmail)
+            );
+        }
+
+        await Promise.all(updatePromises);
+
         return res.status(200).json({ 
-            message: "Student account activated successfully! You can now login." 
+            message: "Student account activated successfully! You can now login.",
+            role: 'student'
         });
 
     } catch (error) {

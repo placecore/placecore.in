@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Menu, Bell, Search, ChevronRight, LogOut } from 'lucide-react';
  
 const PAGE_LABELS = {
@@ -10,6 +11,7 @@ const PAGE_LABELS = {
 };
  
 const StudentNavbar = ({ activeTab, onMenuClick }) => {
+  const navigate = useNavigate();
   let user = {};
   try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch { user = {}; }
  
@@ -18,7 +20,7 @@ const StudentNavbar = ({ activeTab, onMenuClick }) => {
   const handleLogout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    window.location.href = '/login';
+    navigate('/login', { replace: true });
   };
  
   return (

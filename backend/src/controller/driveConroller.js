@@ -16,19 +16,20 @@ exports.getDrives = async (req, res) => {
 
         const today = new Date();
 
-        // 1. Pehle saari drives ko calculate karein
-        let processedDrives = data.map(drive => {
-            const driveDate = new Date(drive.drive_date);
-            const deadline = new Date(drive.last_date);
+        let processedDrives = (data || []).map(drive => {
+            const driveDate = drive.drive_date ? new Date(drive.drive_date) : null;
+            const deadline = drive.registration_deadline ? new Date(drive.registration_deadline) : (drive.last_date ? new Date(drive.last_date) : null);
             
-            let currentStatus = "OPEN";
+            let currentStatus = drive.status || "Open";
 
-            if (today > driveDate) {
-                currentStatus = "COMPLETED";
-            } else if (today >= deadline && today <= driveDate) {
-                currentStatus = "INTERVIEWING";
-            } else if (today <= deadline) {
-                currentStatus = "ACTIVE";
+            if (driveDate && today > driveDate) {
+                currentStatus = "Completed";
+            } else if (deadline && driveDate && today >= deadline && today <= driveDate) {
+                currentStatus = "Interviewing";
+            } else if (deadline && today <= deadline) {
+                currentStatus = "Active";
+            } else if (!driveDate && !deadline) {
+                currentStatus = drive.status || "Open";
             }
 
             return { ...drive, calculated_status: currentStatus };
@@ -229,5 +230,95 @@ exports.updateApplicationStatus = async (req, res) => {
         });
     } catch (error) {
         res.status(500).json({ message: "Update failed", error: error.message });
+    }
+};
+
+// 3. PUT: Update Drive details (Flags existing applications as CRITERIA_CHANGED_PENDING_REVIEW if criteria changed)
+exports.updateDrive = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { college_id } = req.user;
+        const updateFields = req.body;
+
+        // Fetch existing drive
+        const { data: existingDrive, error: fetchErr } = await supabase
+            .from('placement_drives')
+            .select('*')
+            .eq('id', id)
+            .eq('college_id', college_id)
+            .single();
+
+        if (fetchErr || !existingDrive) {
+            return res.status(404).json({ message: "Drive not found or unauthorized." });
+        }
+
+        // Update drive record
+        const { data: updatedDrive, error: updateErr } = await supabase
+            .from('placement_drives')
+            .update(updateFields)
+            .eq('id', id)
+            .eq('college_id', college_id)
+            .select();
+
+        if (updateErr) throw updateErr;
+
+        // Evaluate whether eligibility criteria changed
+        const newMinCgpa = parseFloat(updateFields.min_cgpa);
+        const criteriaChanged = (!isNaN(newMinCgpa) && newMinCgpa > existingDrive.min_cgpa) ||
+            updateFields.eligible_courses || updateFields.eligible_batch;
+
+        let flaggedCount = 0;
+
+        if (criteriaChanged) {
+            const { data: applications } = await supabase
+                .from('applications')
+                .select(`
+                    id,
+                    student_id,
+                    students (
+                        cgpa,
+                        branch
+                    )
+                `)
+                .eq('drive_id', id)
+                .eq('college_id', college_id);
+
+            if (applications && applications.length > 0) {
+                const updatedMinCgpa = !isNaN(newMinCgpa) ? newMinCgpa : existingDrive.min_cgpa;
+                const updatedCourses = updateFields.eligible_courses 
+                    ? (Array.isArray(updateFields.eligible_courses) ? updateFields.eligible_courses : [updateFields.eligible_courses])
+                    : existingDrive.eligible_courses;
+
+                for (const app of applications) {
+                    const student = app.students;
+                    if (!student) continue;
+
+                    const cgpaMet = (parseFloat(student.cgpa) || 0) >= updatedMinCgpa;
+                    const courseMet = !updatedCourses || updatedCourses.length === 0 || updatedCourses.includes(student.branch);
+
+                    if (!cgpaMet || !courseMet) {
+                        await supabase
+                            .from('applications')
+                            .update({ 
+                                review_status: 'CRITERIA_CHANGED_PENDING_REVIEW',
+                                status_note: 'Eligibility criteria updated post-application. Flagged for TPO review.'
+                            })
+                            .eq('id', app.id);
+                        flaggedCount++;
+                    }
+                }
+            }
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Drive updated successfully.",
+            drive: updatedDrive[0],
+            flagged_applications_count: flaggedCount,
+            flagged_note: flaggedCount > 0 ? `${flaggedCount} existing applications were flagged as 'Pending Review' due to criteria changes.` : null
+        });
+    } catch (error) {
+        console.error("Update Drive Error:", error.message);
+        return res.status(500).json({ message: "Error updating drive", error: error.message });
     }
 };

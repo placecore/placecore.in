@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { getColleges, getTPOs } from '../../services/adminService';
+import { useNavigate } from 'react-router-dom';
+import { getColleges, getTPOs, getDashboardStats } from '../../services/adminService';
 import {
   Users, Building2, GraduationCap, Activity, Plus, List,
   CheckCircle2, Clock, Globe, Trash2, Shield,
@@ -119,8 +120,10 @@ const EmptyState = ({ icon: Icon, message }) => (
 );
 
 /* ── Dashboard ── */
-const SADashboard = ({ changeTab }) => {
-  const [data,      setData]      = useState({ colleges: [], tpos: [] });
+const SADashboard = ({ changeTab: externalChangeTab }) => {
+  const navigate = useNavigate();
+  const changeTab = externalChangeTab || ((tab) => navigate(`/superadmin/${tab}`));
+  const [data,      setData]      = useState({ colleges: [], tpos: [], totalStudents: 0 });
   const [loading,   setLoading]   = useState(true);
   const [colSearch, setColSearch] = useState('');
   const [tpoSearch, setTpoSearch] = useState('');
@@ -128,10 +131,23 @@ const SADashboard = ({ changeTab }) => {
   useEffect(() => {
     const load = async () => {
       try {
-        const [c, t] = await Promise.all([getColleges(), getTPOs()]);
-        setData({ colleges: c || [], tpos: t || [] });
-      } catch (e) { console.error(e); }
-      finally { setLoading(false); }
+        const stats = await getDashboardStats();
+        setData({
+          colleges: stats.colleges || [],
+          tpos: stats.tpos || [],
+          totalStudents: stats.totalStudents || 0
+        });
+      } catch (e) {
+        console.error("Dashboard stats load fallback:", e);
+        try {
+          const [c, t] = await Promise.all([getColleges(), getTPOs()]);
+          setData({ colleges: c || [], tpos: t || [], totalStudents: 0 });
+        } catch (err) {
+          console.error(err);
+        }
+      } finally {
+        setLoading(false);
+      }
     };
     load();
   }, []);
@@ -141,10 +157,15 @@ const SADashboard = ({ changeTab }) => {
     (c.college_code || '').toLowerCase().includes(colSearch.toLowerCase())
   );
   const filteredTPOs = data.tpos.filter(t =>
-    (t.name || '').toLowerCase().includes(tpoSearch.toLowerCase()) ||
+    (t.name || t.full_name || '').toLowerCase().includes(tpoSearch.toLowerCase()) ||
     (t.email || '').toLowerCase().includes(tpoSearch.toLowerCase())
   );
-  const activeColleges = data.colleges.filter(c => c.status === 'Active').length;
+
+  // Colleges with at least 1 assigned TPO or Active status
+  const activeColleges = data.colleges.filter(c => {
+    const tpoCount = data.tpos.filter(t => t.college_id === c.id).length;
+    return tpoCount > 0 || c.status === 'Active';
+  }).length;
 
   return (
     <div className="space-y-6">
@@ -166,7 +187,7 @@ const SADashboard = ({ changeTab }) => {
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard loading={loading} title="Total Colleges"  value={data.colleges.length} sub="Onboarded institutions"    icon={Building2}     accent="blue"   />
         <StatCard loading={loading} title="Total TPOs"      value={data.tpos.length}     sub="Active officer accounts"  icon={UserCog}       accent="teal"   />
-        <StatCard loading={loading} title="Total Students"  value="14,382"               sub="Across all colleges"      icon={GraduationCap} accent="violet"  />
+        <StatCard loading={loading} title="Total Students"  value={data.totalStudents ? data.totalStudents.toLocaleString() : '0'} sub="Across all colleges" icon={GraduationCap} accent="violet"  />
         <StatCard loading={loading} title="Active Colleges" value={activeColleges}        sub="At least 1 TPO assigned"  icon={Activity}      accent="amber" />
       </div>
 
@@ -224,22 +245,25 @@ const SADashboard = ({ changeTab }) => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
-                    {filteredColleges.slice(0, 5).map((col, idx) => (
-                      <tr key={idx} className="hover:bg-gray-50/60 transition-colors">
-                        <td className="px-5 py-4">
-                          <p className="font-semibold text-gray-800 text-sm">{col.college_name || col.name}</p>
-                          <span className="inline-block mt-0.5 text-[10px] font-mono font-bold text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-md leading-none">{col.college_code}</span>
-                        </td>
-                        <td className="px-4 py-4 text-center font-bold text-blue-600 text-sm">{col.tpo_count ?? 4}</td>
-                        <td className="px-4 py-4 text-center"><Badge status={col.status || 'Active'} /></td>
-                        <td className="px-5 py-4 text-right">
-                          <KebabMenu actions={[
-                            { label: 'View Details', icon: Eye,  onClick: () => changeTab('colleges') },
-                            { label: 'Disable',      icon: Ban,  danger: true, onClick: () => {} },
-                          ]} />
-                        </td>
-                      </tr>
-                    ))}
+                    {filteredColleges.slice(0, 5).map((col, idx) => {
+                      const collegeTpoCount = data.tpos.filter(t => t.college_id === col.id).length;
+                      return (
+                        <tr key={col.id || idx} className="hover:bg-gray-50/60 transition-colors">
+                          <td className="px-5 py-4">
+                            <p className="font-semibold text-gray-800 text-sm">{col.college_name || col.name}</p>
+                            <span className="inline-block mt-0.5 text-[10px] font-mono font-bold text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-md leading-none">{col.college_code}</span>
+                          </td>
+                          <td className="px-4 py-4 text-center font-bold text-blue-600 text-sm">{collegeTpoCount}</td>
+                          <td className="px-4 py-4 text-center"><Badge status={col.status === 'Inactive' ? 'Inactive' : 'Active'} /></td>
+                          <td className="px-5 py-4 text-right">
+                            <KebabMenu actions={[
+                              { label: 'View Details', icon: Eye,  onClick: () => changeTab('colleges') },
+                              { label: 'Disable',      icon: Ban,  danger: true, onClick: () => {} },
+                            ]} />
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
@@ -283,29 +307,33 @@ const SADashboard = ({ changeTab }) => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
-                    {filteredTPOs.slice(0, 4).map((tpo, idx) => (
-                      <tr key={idx} className="hover:bg-gray-50/60 transition-colors">
-                        <td className="px-5 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-teal-400 to-teal-600 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
-                              {(tpo.name || 'T').charAt(0).toUpperCase()}
+                    {filteredTPOs.slice(0, 4).map((tpo, idx) => {
+                      const tpoName = tpo.full_name || tpo.name || 'TPO User';
+                      const collegeName = tpo.colleges?.college_name || tpo.college_name || (data.colleges.find(c => c.id === tpo.college_id)?.college_name) || 'N/A';
+                      return (
+                        <tr key={tpo.id || idx} className="hover:bg-gray-50/60 transition-colors">
+                          <td className="px-5 py-4">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-teal-400 to-teal-600 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+                                {tpoName.charAt(0).toUpperCase()}
+                              </div>
+                              <div>
+                                <p className="font-semibold text-gray-800 text-sm leading-tight">{tpoName}</p>
+                                <p className="text-[11px] text-gray-400 mt-0.5">{tpo.email}</p>
+                              </div>
                             </div>
-                            <div>
-                              <p className="font-semibold text-gray-800 text-sm leading-tight">{tpo.name}</p>
-                              <p className="text-[11px] text-gray-400 mt-0.5">{tpo.email}</p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-4 text-xs text-gray-500 font-medium">{tpo.college_name || 'N/A'}</td>
-                        <td className="px-4 py-4 text-center"><Badge status={tpo.status || 'Invited'} /></td>
-                        <td className="px-5 py-4 text-right">
-                          <KebabMenu actions={[
-                            { label: 'View Profile', icon: Eye,    onClick: () => {} },
-                            { label: 'Remove',       icon: Trash2, danger: true, onClick: () => {} },
-                          ]} />
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td className="px-4 py-4 text-xs text-gray-500 font-medium">{collegeName}</td>
+                          <td className="px-4 py-4 text-center"><Badge status={tpo.status || 'Invited'} /></td>
+                          <td className="px-5 py-4 text-right">
+                            <KebabMenu actions={[
+                              { label: 'View Profile', icon: Eye,    onClick: () => changeTab('tpos') },
+                              { label: 'Remove',       icon: Trash2, danger: true, onClick: () => {} },
+                            ]} />
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}

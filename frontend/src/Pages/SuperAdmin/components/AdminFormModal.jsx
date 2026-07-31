@@ -6,6 +6,7 @@ const MODULES = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'colleges', label: 'Colleges' },
   { id: 'tpos', label: 'TPOs' },
+  { id: 'drives', label: 'Placement Drives' },
   { id: 'students', label: 'Students' },
   { id: 'system', label: 'System' },
   { id: 'admin_hierarchy', label: 'Admin Hierarchy' }
@@ -272,9 +273,14 @@ const AdminFormModal = ({ isOpen, onClose, onSubmit, initialData = null, current
                     type="tel"
                     name="phone"
                     value={formData.phone}
-                    onChange={handleInputChange}
-                    className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    placeholder="+1 (555) 000-0000"
+                    maxLength={10}
+                    onChange={e => {
+                      const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      setFormData(prev => ({ ...prev, phone: digitsOnly }));
+                      setErrors(prev => ({ ...prev, phone: '' }));
+                    }}
+                    className="w-full px-4 py-2.5 font-mono border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    placeholder="10-digit phone number (e.g. 9876543210)"
                   />
                 </div>
 

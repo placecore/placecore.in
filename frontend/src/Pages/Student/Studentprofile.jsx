@@ -82,8 +82,8 @@ const StudentProfile = () => {
             <label className={labelCls}>Phone</label>
             <div className="relative">
               <Phone size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input className={`${inputCls} pl-9`} value={profile.phone}
-                onChange={e => setProfile(p => ({ ...p, phone: e.target.value }))} placeholder="+91 98765 43210" />
+              <input className={`${inputCls} pl-9 font-mono`} value={profile.phone} maxLength={10}
+                onChange={e => setProfile(p => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))} placeholder="10-digit mobile number" />
             </div>
           </div>
         </div>

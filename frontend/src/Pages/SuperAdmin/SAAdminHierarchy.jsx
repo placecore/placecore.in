@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Users, UserCheck, UserCog, Shield, Search, Plus, Edit2,
-  Trash2, Building2, Mail, AlertTriangle, RefreshCw, ChevronDown
+  Trash2, Building2, Mail, AlertTriangle, RefreshCw, ChevronDown, Send, Eye, X, Phone
 } from 'lucide-react';
 import AdminFormModal from './components/AdminFormModal';
 import {
@@ -9,7 +9,8 @@ import {
   getAdminStats,
   createAdmin,
   updateAdmin,
-  deleteAdmin
+  deleteAdmin,
+  resendAdminInvite
 } from '../../services/adminHierarchyService';
 import { usePermissions } from '../../context/PermissionsContext';
 
@@ -151,10 +152,88 @@ const DeleteConfirmModal = ({ isOpen, admin, onConfirm, onCancel, loading }) => 
   );
 };
 
+/* ── View Admin Details Modal ── */
+const ViewAdminModal = ({ admin, onClose }) => {
+  if (!admin) return null;
+  const colName = admin.colleges?.college_name || 'Global / All Institutions';
+  const colCode = admin.colleges?.college_code || '';
+
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 font-sans">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg border border-gray-100 overflow-hidden">
+        {/* Header */}
+        <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white font-bold text-lg flex items-center justify-center shadow-sm shadow-blue-100 flex-shrink-0">
+              {(admin.full_name || 'A').charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-gray-900">{admin.full_name || 'Admin User'}</h3>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <RoleBadge role={admin.role} />
+                <StatusBadge status={admin.status} />
+              </div>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl transition-colors">
+            <X size={16} />
+          </button>
+        </div>
+
+        {/* Info Grid */}
+        <div className="p-6 space-y-4 text-xs">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Official Email</p>
+              <p className="font-bold text-gray-800 truncate mt-0.5">{admin.email || '—'}</p>
+            </div>
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Phone Number</p>
+              <p className="font-bold text-gray-800 truncate mt-0.5">{admin.phone || '—'}</p>
+            </div>
+          </div>
+
+          <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-100 space-y-1">
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Scope / Institution</p>
+            <p className="font-bold text-gray-800 text-sm">{colName}</p>
+            {colCode && <p className="text-[10px] font-mono text-gray-400">Code: {colCode}</p>}
+          </div>
+
+          {/* Module Permissions Matrix */}
+          <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 space-y-2">
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Module Access Permissions</p>
+            <PermissionSummary permissions={admin.permissions} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Created By</p>
+              <p className="font-bold text-gray-800 truncate mt-0.5">{admin.created_by_name || admin.created_by || 'System Admin'}</p>
+            </div>
+            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Onboarded Date</p>
+              <p className="font-bold text-gray-800 truncate mt-0.5">
+                {admin.created_at ? new Date(admin.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-6 py-3.5 border-t border-gray-100 bg-gray-50/50">
+          <button onClick={onClose} className="w-full py-2 text-xs font-semibold text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 rounded-xl transition-colors">
+            Close View
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 // =====================================================
 // Admin Card Component
 // =====================================================
-const AdminCard = ({ admin, onEdit, onDelete, canEdit, canDelete }) => {
+const AdminCard = ({ admin, onView, onEdit, onDelete, onResend, canEdit, canDelete }) => {
   const initials = admin.full_name
     ?.split(' ')
     .map(n => n[0])
@@ -179,6 +258,23 @@ const AdminCard = ({ admin, onEdit, onDelete, canEdit, canDelete }) => {
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => onView(admin)}
+            className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+            title="View Details"
+          >
+            <Eye size={15} />
+          </button>
+          {admin.status === 'Invited' && onResend && (
+            <button
+              onClick={() => onResend(admin)}
+              className="px-2 py-1 text-xs font-medium text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg transition-colors border border-amber-200 flex items-center gap-1"
+              title="Resend Activation Link (Valid for 7 days)"
+            >
+              <Send size={12} />
+              Resend Invite
+            </button>
+          )}
           {canEdit && (
             <button
               onClick={() => onEdit(admin)}
@@ -236,7 +332,9 @@ const SAAdminHierarchy = () => {
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [viewModalOpen, setViewModalOpen] = useState(false);
   const [selectedAdmin, setSelectedAdmin] = useState(null);
+  const [viewAdmin, setViewAdmin] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
   const [toast, setToast] = useState(null);
@@ -313,6 +411,15 @@ const SAAdminHierarchy = () => {
       showToast(error.response?.data?.message || 'Failed to delete admin', 'error');
     } finally {
       setDeleteLoading(false);
+    }
+  };
+
+  const handleResendInvite = async (admin) => {
+    try {
+      const response = await resendAdminInvite(admin.id);
+      showToast(response.message || `Invitation link resent to ${admin.email}`);
+    } catch (error) {
+      showToast(error.response?.data?.message || 'Failed to resend invitation link', 'error');
     }
   };
 
@@ -484,8 +591,10 @@ const SAAdminHierarchy = () => {
             <AdminCard
               key={admin.id}
               admin={admin}
+              onView={admin => { setViewAdmin(admin); setViewModalOpen(true); }}
               onEdit={handleEditClick}
               onDelete={handleDeleteClick}
+              onResend={handleResendInvite}
               canEdit={canEdit('admin_hierarchy') && admin.role !== 'super_admin'}
               canDelete={canDelete('admin_hierarchy') && admin.role !== 'super_admin'}
             />
@@ -498,6 +607,17 @@ const SAAdminHierarchy = () => {
         <p className="text-xs text-gray-400 text-right">
           Showing {admins.length} admin{admins.length !== 1 ? 's' : ''}
         </p>
+      )}
+
+      {/* View Admin Modal */}
+      {viewModalOpen && (
+        <ViewAdminModal
+          admin={viewAdmin}
+          onClose={() => {
+            setViewModalOpen(false);
+            setViewAdmin(null);
+          }}
+        />
       )}
 
       {/* Create Admin Modal */}

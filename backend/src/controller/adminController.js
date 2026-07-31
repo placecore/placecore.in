@@ -5,10 +5,16 @@ const jwt = require('jsonwebtoken');
 // 1. GET ALL TPOs
 exports.getTPOs = async (req, res) => {
     try {
-        const { data, error } = await supabase
+        let query = supabase
             .from('tpos')
             .select('*, colleges(college_name)')
             .order('created_at', { ascending: false });
+
+        if (req.user && req.user.role !== 'super_admin' && req.user.college_id) {
+            query = query.eq('college_id', req.user.college_id);
+        }
+
+        const { data, error } = await query;
 
         if (error) throw error;
         res.status(200).json(data);
@@ -163,10 +169,16 @@ exports.deleteTPO = async (req, res) => {
 // 4. Logic for Getting All Colleges
 exports.getColleges = async (req, res) => {
   try {
-    const { data, error } = await supabase
+    let query = supabase
       .from('colleges')
       .select('*')
       .order('created_at', { ascending: false });
+
+    if (req.user && req.user.role !== 'super_admin' && req.user.college_id) {
+      query = query.eq('id', req.user.college_id);
+    }
+
+    const { data, error } = await query;
 
     if (error) throw error;
     res.json(data);
@@ -234,4 +246,104 @@ exports.deleteCollege = async (req, res) => {
     console.error("Server Error:", error.message);
     res.status(500).json({ message: error.message });
   }
+};
+
+// 7. GET DASHBOARD STATS (Colleges, TPOs, Total Students)
+exports.getDashboardStats = async (req, res) => {
+    try {
+        let collegesQuery = supabase.from('colleges').select('*').order('created_at', { ascending: false });
+        let tposQuery = supabase.from('tpos').select('*, colleges(college_name)').order('created_at', { ascending: false });
+        let studentsQuery = supabase.from('students').select('id', { count: 'exact', head: true });
+
+        if (req.user && req.user.role !== 'super_admin' && req.user.college_id) {
+            collegesQuery = collegesQuery.eq('id', req.user.college_id);
+            tposQuery = tposQuery.eq('college_id', req.user.college_id);
+            studentsQuery = studentsQuery.eq('college_id', req.user.college_id);
+        }
+
+        const [collegesRes, tposRes, studentsRes] = await Promise.all([
+            collegesQuery,
+            tposQuery,
+            studentsQuery
+        ]);
+
+        if (collegesRes.error) throw collegesRes.error;
+        if (tposRes.error) throw tposRes.error;
+
+        res.status(200).json({
+            colleges: collegesRes.data || [],
+            tpos: tposRes.data || [],
+            totalStudents: studentsRes.count || 0
+        });
+    } catch (error) {
+        console.error("Error fetching dashboard stats:", error.message);
+        res.status(500).json({ message: error.message });
+    }
+};
+
+// 8. GET ALL STUDENTS (For SuperAdmin / College-Scoped View)
+exports.getStudents = async (req, res) => {
+    try {
+        let query = supabase
+            .from('students')
+            .select('*, colleges(college_name, college_code)')
+            .order('created_at', { ascending: false });
+
+        if (req.user && req.user.role !== 'super_admin' && req.user.college_id) {
+            query = query.eq('college_id', req.user.college_id);
+        }
+
+        const { data, error } = await query;
+
+        if (error) throw error;
+        res.status(200).json(data || []);
+    } catch (error) {
+        console.error("Error fetching students:", error.message);
+        res.status(500).json({ message: error.message });
+    }
+};
+
+// 9. GET ALL DRIVES FOR ADMIN
+exports.getAllDrives = async (req, res) => {
+    try {
+        const { college_id, status } = req.query;
+        let query = supabase.from('placement_drives').select('*, colleges(college_name, college_code)').order('created_at', { ascending: false });
+        
+        if (req.user && req.user.role !== 'super_admin' && req.user.college_id) {
+            query = query.eq('college_id', req.user.college_id);
+        } else if (college_id) {
+            query = query.eq('college_id', college_id);
+        }
+
+        const { data, error } = await query;
+        if (error) throw error;
+
+        const today = new Date();
+        let processedDrives = (data || []).map(drive => {
+            const driveDate = drive.drive_date ? new Date(drive.drive_date) : null;
+            const deadline = drive.last_date ? new Date(drive.last_date) : null;
+            let currentStatus = drive.status || 'Active';
+
+            if (driveDate && today > driveDate) {
+                currentStatus = 'Completed';
+            } else if (deadline && today >= deadline && driveDate && today <= driveDate) {
+                currentStatus = 'Interviewing';
+            } else if (deadline && today <= deadline) {
+                currentStatus = 'Active';
+            }
+
+            return { ...drive, calculated_status: currentStatus };
+        });
+
+        if (status && status !== 'All') {
+            processedDrives = processedDrives.filter(d => 
+                (d.calculated_status || d.status || '').toLowerCase() === status.toLowerCase()
+            );
+        }
+
+        res.status(200).json({ success: true, drives: processedDrives });
+    } catch (error) {
+        console.error("Error fetching all drives for admin:", error.message);
+        res.status(500).json({ message: error.message });
+    }
 };

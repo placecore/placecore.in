@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { getColleges, addCollege, deleteCollege } from '../../services/adminService';
+import { getColleges, addCollege, deleteCollege, getTPOs, getStudents } from '../../services/adminService';
 import {
   Search, Plus, Building2, Globe, LayoutGrid, X,
   ChevronLeft, ChevronRight, Trash2, Loader2, AlertTriangle,
@@ -199,6 +199,8 @@ const AddCollegeModal = ({ onClose, onSuccess }) => {
 ══════════════════════════════════════════ */
 const SAColleges = () => {
   const [colleges,      setColleges]      = useState([]);
+  const [tpos,          setTpos]          = useState([]);
+  const [students,      setStudents]      = useState([]);
   const [loading,       setLoading]       = useState(false);
   const [searchTerm,    setSearchTerm]    = useState('');
   const [statusFilter,  setStatusFilter]  = useState('All');
@@ -214,8 +216,14 @@ const SAColleges = () => {
   const fetchColleges = async () => {
     setLoading(true);
     try {
-      const data = await getColleges();
-      setColleges(Array.isArray(data) ? data : []);
+      const [colData, tpoData, studData] = await Promise.all([
+        getColleges().catch(() => []),
+        getTPOs().catch(() => []),
+        getStudents().catch(() => [])
+      ]);
+      setColleges(Array.isArray(colData) ? colData : []);
+      setTpos(Array.isArray(tpoData) ? tpoData : []);
+      setStudents(Array.isArray(studData) ? studData : []);
     } catch (error) { console.error(error); }
     finally { setLoading(false); }
   };
@@ -326,59 +334,64 @@ const SAColleges = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {currentItems.map((col, idx) => (
-                  <tr key={idx} className="hover:bg-gray-50/60 transition-colors group">
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center font-bold text-sm flex-shrink-0">
-                          {(col.college_name || col.name || '?').charAt(0).toUpperCase()}
-                        </div>
-                        <div>
-                          <p className="font-semibold text-gray-800 text-sm">{col.college_name || col.name}</p>
-                          <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[10px] font-mono font-bold text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-md">
-                              {col.college_code || col.code}
-                            </span>
-                            {(col.city || col.state) && (
-                              <span className="text-[10px] text-gray-400 flex items-center gap-0.5">
-                                <Globe size={9} /> {[col.city, col.state].filter(Boolean).join(', ')}
+                {currentItems.map((col, idx) => {
+                  const collegeTpoCount = tpos.filter(t => t.college_id === col.id).length;
+                  const collegeStudentCount = students.filter(s => s.college_id === col.id).length;
+                  const colStatus = col.status === 'Inactive' ? 'Inactive' : 'Active';
+                  return (
+                    <tr key={col.id || idx} className="hover:bg-gray-50/60 transition-colors group">
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center font-bold text-sm flex-shrink-0">
+                            {(col.college_name || col.name || '?').charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <p className="font-semibold text-gray-800 text-sm">{col.college_name || col.name}</p>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className="text-[10px] font-mono font-bold text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded-md">
+                                {col.college_code || col.code}
                               </span>
-                            )}
+                              {(col.city || col.state) && (
+                                <span className="text-[10px] text-gray-400 flex items-center gap-0.5">
+                                  <Globe size={9} /> {[col.city, col.state].filter(Boolean).join(', ')}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-4 text-center">
-                      <span className="text-sm font-semibold text-gray-700 bg-gray-50 border border-gray-100 px-2.5 py-1 rounded-lg">
-                        {col.student_count ?? 486}
-                      </span>
-                    </td>
-                    <td className="px-4 py-4 text-center font-bold text-blue-600 text-sm">
-                      {col.tpo_count ?? 4}
-                    </td>
-                    <td className="px-4 py-4 text-center">
-                      <Badge status={col.status} />
-                    </td>
-                    <td className="px-5 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => setViewTarget(col)}
-                          className="p-1.5 rounded-lg text-gray-300 hover:text-blue-500 hover:bg-blue-50 transition-colors"
-                          title="View details"
-                        >
-                          <Eye size={15} />
-                        </button>
-                        <button
-                          onClick={() => setDeleteTarget(col)}
-                          className="p-1.5 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors"
-                          title="Delete college"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-4 py-4 text-center">
+                        <span className="text-sm font-semibold text-gray-700 bg-gray-50 border border-gray-100 px-2.5 py-1 rounded-lg">
+                          {collegeStudentCount}
+                        </span>
+                      </td>
+                      <td className="px-4 py-4 text-center font-bold text-blue-600 text-sm">
+                        {collegeTpoCount}
+                      </td>
+                      <td className="px-4 py-4 text-center">
+                        <Badge status={colStatus} />
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => setViewTarget(col)}
+                            className="p-1.5 rounded-lg text-gray-300 hover:text-blue-500 hover:bg-blue-50 transition-colors"
+                            title="View details"
+                          >
+                            <Eye size={15} />
+                          </button>
+                          <button
+                            onClick={() => setDeleteTarget(col)}
+                            className="p-1.5 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors"
+                            title="Delete college"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}

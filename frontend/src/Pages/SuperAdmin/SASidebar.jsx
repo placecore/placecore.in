@@ -1,20 +1,23 @@
 import React, { useEffect } from 'react';
 import {
-  LayoutDashboard, Building2, UserCog,
+  LayoutDashboard, Building2, UserCog, Briefcase,
   GraduationCap, ServerCog, LogOut, Zap, X, Users
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { usePermissions } from '../../context/PermissionsContext';
 
 const ALL_NAV_ITEMS = [
-  { id: 'dashboard',       label: 'Dashboard',       icon: LayoutDashboard },
-  { id: 'colleges',        label: 'Colleges',        icon: Building2       },
-  { id: 'tpos',            label: 'TPOs',            icon: UserCog         },
-  { id: 'students',        label: 'Students',        icon: GraduationCap   },
-  { id: 'system',          label: 'System',          icon: ServerCog       },
-  { id: 'admin_hierarchy', label: 'Admin Hierarchy', icon: Users           },
+  { id: 'dashboard',       label: 'Dashboard',        icon: LayoutDashboard },
+  { id: 'colleges',        label: 'Colleges',         icon: Building2       },
+  { id: 'tpos',            label: 'TPOs',             icon: UserCog         },
+  { id: 'drives',          label: 'Placement Drives', icon: Briefcase       },
+  { id: 'students',        label: 'Students',         icon: GraduationCap   },
+  { id: 'system',          label: 'System',           icon: ServerCog       },
+  { id: 'admin_hierarchy', label: 'Admin Hierarchy',  icon: Users           },
 ];
 
-const SASidebar = ({ activeTab, setActiveTab, isOpen, onClose }) => {
+const SASidebar = ({ activeTab, isOpen, onClose }) => {
+  const navigate = useNavigate();
   const { user, permissions, isSuperAdmin, logout } = usePermissions();
 
   useEffect(() => {
@@ -26,11 +29,14 @@ const SASidebar = ({ activeTab, setActiveTab, isOpen, onClose }) => {
     document.head.appendChild(link);
   }, []);
 
-  const handleNav = (id) => { setActiveTab(id); onClose?.(); };
+  const handleNav = (id) => {
+    navigate(`/superadmin/${id}`);
+    onClose?.();
+  };
 
   const handleLogout = () => {
     logout();
-    window.location.href = '/superadmin/login';
+    navigate('/superadmin/login', { replace: true });
   };
 
   // Determine visible nav items based on permissions

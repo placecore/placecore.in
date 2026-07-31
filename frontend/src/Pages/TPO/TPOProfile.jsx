@@ -23,7 +23,7 @@ const TPOProfile = () => {
  
       if (res.ok) {
         const data = await res.json();
-        setTpoData(data.tpo || data);
+        setTpoData(data.profile || data.tpo || data);
       } else {
         // Fallback to localStorage user if API not ready
         setTpoData(savedUser);
@@ -58,7 +58,7 @@ const TPOProfile = () => {
  
   const name      = tpoData?.full_name  || savedUser?.full_name  || 'Placement Officer';
   const email     = tpoData?.email      || savedUser?.email      || '—';
-  const college   = tpoData?.college    || savedUser?.college    || '—';
+  const college   = tpoData?.colleges?.college_name || tpoData?.college_name || tpoData?.college || savedUser?.college_name || savedUser?.college || '—';
   const phone     = tpoData?.phone      || savedUser?.phone      || '—';
   const status    = tpoData?.status     || savedUser?.status     || 'Active';
  

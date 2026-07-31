@@ -5,6 +5,7 @@ const BASE_URL = import.meta.env.VITE_BACKEND_URL;
 // ── Axios instance 
 const tpoAPI = axios.create({
   baseURL: BASE_URL,
+  timeout: 15000,
 });
 
 // Auto-attach token to every request
@@ -58,5 +59,32 @@ export const addDrive = async (driveData) => {
 
 export const deleteDrive = async (id) => {
   const res = await tpoAPI.delete(`/api/tpo/delete-drive/${id}`);
+  return res.data;
+};
+
+// ── Applications
+export const getApplications = async () => {
+  const res = await tpoAPI.get('/api/tpo/applications');
+  return res.data;
+};
+
+export const updateApplicationStatus = async (application_id, new_status) => {
+  const res = await tpoAPI.patch('/api/tpo/update-application-status', { application_id, new_status });
+  return res.data;
+};
+
+// ── Notices
+export const getNotices = async () => {
+  const res = await tpoAPI.get('/api/tpo/get-notices');
+  return res.data;
+};
+
+export const createNotice = async (noticeData) => {
+  const res = await tpoAPI.post('/api/tpo/create-notice', noticeData);
+  return res.data;
+};
+
+export const deleteNotice = async (id) => {
+  const res = await tpoAPI.delete(`/api/tpo/delete-notice/${id}`);
   return res.data;
 };

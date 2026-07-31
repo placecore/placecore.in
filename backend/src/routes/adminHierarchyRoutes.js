@@ -70,4 +70,12 @@ router.delete(
     adminHierarchyController.deleteAdmin
 );
 
+// POST /api/admin-hierarchy/admins/:id/resend-invite
+// Resend activation email link manually
+router.post(
+    '/admins/:id/resend-invite',
+    checkModulePermission('admin_hierarchy', 'create'),
+    adminHierarchyController.resendAdminInvite
+);
+
 module.exports = router;

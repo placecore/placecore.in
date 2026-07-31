@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Plus, Search, Calendar, GraduationCap, Briefcase, Trash2, Loader2, ExternalLink } from 'lucide-react';
 import { getDrives, deleteDrive } from '../../../services/tpoService';
 import CreateDrive from './CreateDrive';
@@ -27,6 +28,7 @@ const StatusBadge = ({ status }) => {
 const FILTERS = ['All', 'Open', 'Active', 'Interviewing', 'Completed'];
  
 const DriveList = ({ onViewApplications }) => {
+  const navigate = useNavigate();
   const [view,     setView]     = useState('list');
   const [drives,   setDrives]   = useState([]);
   const [loading,  setLoading]  = useState(true);
@@ -66,7 +68,11 @@ const DriveList = ({ onViewApplications }) => {
   if (view === 'create') return <CreateDrive onBack={() => { setView('list'); fetchDrives(); }} />;
  
   const filtered = drives
-    .filter(d => filter === 'All' || d.status === filter)
+    .filter(d => {
+      if (filter === 'All') return true;
+      const st = (d.calculated_status || d.status || '').toUpperCase();
+      return st === filter.toUpperCase();
+    })
     .filter(d => (d.company_name || d.company || '').toLowerCase().includes(search.toLowerCase()));
  
   return (
@@ -172,7 +178,10 @@ const DriveList = ({ onViewApplications }) => {
  
                 <div className="mt-4 flex items-center gap-2">
                   <button
-                    onClick={() => onViewApplications ? onViewApplications(drive) : null}
+                    onClick={() => {
+                      if (onViewApplications) onViewApplications(drive);
+                      else navigate('/tpo/applications', { state: { selectedDrive: drive } });
+                    }}
                     className="flex-1 py-2 rounded-xl border border-gray-200 text-gray-600 text-xs font-semibold hover:bg-teal-50 hover:border-teal-200 hover:text-teal-700 transition-all"
                   >
                     View Applications

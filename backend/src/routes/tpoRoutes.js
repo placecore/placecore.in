@@ -32,6 +32,9 @@ router.get('/get-drives', driveController.getDrives);
 //6. Add Drive
 router.post('/add-drive', driveController.addDrive);
 
+//6b. Update Drive
+router.put('/update-drive/:id', driveController.updateDrive);
+
 //7. Delete Drive
 router.delete('/delete-drive', driveController.deleteDrive);
 
@@ -55,6 +58,12 @@ router.put('/edit-profile', tpoController.updateTPOProfile);
 
 //14. get applied students for a drive
 router.get('/drive-applicants/:drive_id', driveController.getDriveApplicants);
+
+//15. get all applications for TPO's college
+router.get('/applications', tpoController.getCollegeApplications);
+
+//16. update application status
+router.patch('/update-application-status', driveController.updateApplicationStatus);
 
 module.exports = router;
 

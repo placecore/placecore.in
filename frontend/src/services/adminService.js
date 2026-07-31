@@ -5,12 +5,12 @@ const API_URL = import.meta.env.VITE_ADMIN_API_URL || 'http://localhost:5000/api
 // 1. Create a secure Axios Instance
 const adminAPI = axios.create({
   baseURL: API_URL,
+  timeout: 15000,
 });
 
-// 2. Request Interceptor: Automatically attach the token
-// This ensures "Zero Accountability" is replaced by a verified audit trail.
+// 2. Request Interceptor: Automatically attach token
 adminAPI.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token'); // Retrieve the token stored at login
+  const token = localStorage.getItem('token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -24,9 +24,9 @@ adminAPI.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401 || error.response?.status === 403) {
-      // Redirect to login if the institutional token is invalid
       localStorage.removeItem('token');
-      window.location.href = '/login';
+      localStorage.removeItem('user');
+      window.location.href = '/superadmin/login';
     }
     return Promise.reject(error);
   }
@@ -64,5 +64,23 @@ export const addCollege = async (collegeData) => {
 
 export const deleteCollege = async (id) => {
   const response = await adminAPI.delete(`/delete-college/${id}`);
+  return response.data;
+};
+
+// --- DASHBOARD STATS SERVICE ---
+export const getDashboardStats = async () => {
+  const response = await adminAPI.get('/dashboard-stats');
+  return response.data;
+};
+
+// --- STUDENT SERVICES ---
+export const getStudents = async () => {
+  const response = await adminAPI.get('/get-students');
+  return response.data;
+};
+
+// --- DRIVE SERVICES ---
+export const getAllDrivesAdmin = async (params = {}) => {
+  const response = await adminAPI.get('/get-drives', { params });
   return response.data;
 };

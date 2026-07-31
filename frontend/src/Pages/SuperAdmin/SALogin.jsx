@@ -62,7 +62,7 @@ const SALogin = () => {
             localStorage.setItem('user', JSON.stringify(result.user));
         }
         
-        navigate('/superadmin/dashboard');
+        navigate('/superadmin/dashboard', { replace: true });
       } else {
         setError(result.message || "Login failed. Please check your credentials.");
       }

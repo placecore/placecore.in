@@ -51,7 +51,7 @@ const Login = () => {
  
       localStorage.setItem('token', result.token);
       localStorage.setItem('user', JSON.stringify(result.user));
-      navigate('/student/dashboard');
+      navigate('/student/dashboard', { replace: true });
  
     } catch (err) {
       setError('Server connection failed. Make sure the backend is running.');
