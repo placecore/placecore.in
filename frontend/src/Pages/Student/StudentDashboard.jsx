@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Outlet, useLocation, Navigate, Link } from 'react-router-dom';
 import { AlertTriangle, User } from 'lucide-react';
 import StudentSidebar      from './Studentsidebar';
@@ -8,21 +8,43 @@ import ActiveDrives        from './ActiveDrives';
 import MyApplications      from './Myapplications';
 import StudentNotices      from './Studentnotices';
 import StudentProfile      from './Studentprofile';
+import { getStudentProfile } from '../../services/studentService';
 
 export { StudentDashboardHome, ActiveDrives, MyApplications, StudentNotices, StudentProfile };
  
-const StudentDashboard = () => {
+const StudentDashboard = ({ children }) => {
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const pathSegment = location.pathname.split('/')[2];
-  const activeTab = pathSegment || 'dashboard';
+  const studentMatch = location.pathname.match(/\/student\/?(.*)$/);
+  const subPath = (studentMatch && studentMatch[1]) ? studentMatch[1] : 'dashboard';
+  const activeTab = subPath;
 
   let user = {};
   try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch (e) {}
 
-  const isApproved = user.approval_status === 'approved';
-  const showRestricted = !isApproved && activeTab !== 'profile';
+  const [approvalStatus, setApprovalStatus] = useState(user.approval_status || 'incomplete');
+
+  useEffect(() => {
+    getStudentProfile()
+      .then(res => {
+        const p = res?.profile || res?.data || res || {};
+        if (p) {
+          if (p.approval_status) {
+            setApprovalStatus(p.approval_status);
+          }
+          const savedUser = JSON.parse(localStorage.getItem('user') || '{}');
+          const updatedUser = { ...savedUser, ...p };
+          localStorage.setItem('user', JSON.stringify(updatedUser));
+        }
+      })
+      .catch(err => {
+        console.error("Dashboard profile sync error:", err);
+      });
+  }, []);
+
+  const isApproved = approvalStatus === 'approved';
+  const showRestricted = !isApproved && !activeTab.startsWith('profile');
 
   return (
     <div className="flex h-screen bg-[#f3f5f8] overflow-hidden font-sans text-gray-900">
@@ -51,7 +73,7 @@ const StudentDashboard = () => {
               </Link>
             </div>
           ) : (
-            <Outlet />
+            children || <Outlet />
           )}
         </main>
       </div>

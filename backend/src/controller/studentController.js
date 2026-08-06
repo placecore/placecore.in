@@ -79,20 +79,7 @@ exports.getProfile = async (req, res) => {
         const { data, error } = await supabase
             .from('students')
             .select(`
-                id, 
-                full_name, 
-                enrollment_number, 
-                personal_email, 
-                phone, 
-                branch, 
-                graduation_year, 
-                cgpa, 
-                tenth_percentage, 
-                twelfth_percentage, 
-                placement_status,
-                approval_status,
-                rejection_reason,
-                college_id,
+                *,
                 colleges (
                     college_name
                 )
@@ -121,28 +108,125 @@ exports.updateProfile = async (req, res) => {
     try {
         const studentId = req.user.id; // Token se auto-detect
         
-        // Sirf wahi fields jo bacha badal sakta hai
-        const { 
-            phone, 
-            personal_email, 
-            tenth_percentage, 
-            twelfth_percentage, 
-            cgpa, 
-            graduation_year 
+        const {
+            full_name, dob, gender, phone, alternate_phone,
+            address, city, state, pincode, nationality,
+            differently_abled, nss_ncc, gap_year, gap_reason,
+            enrollment_number, branch, branch_other, specialization, graduation_year,
+            cgpa, sem1, sem2, sem3, sem4, sem5, sem6, sem7, sem8,
+            tenth_percentage, twelfth_percentage, diploma_percentage,
+            active_backlogs, total_backlogs, skills, certifications,
+            career_goal, preferred_locations, preferred_job_type,
+            expected_salary, interested_domains, linkedin_url, github_url,
+            portfolio_url, resume_url, photo_url, father_name, father_occupation,
+            father_phone, mother_name, mother_occupation, mother_phone,
+            annual_family_income, siblings,
+            // Higher Studies
+            preferred_degree, preferred_degree_other, study_location, preferred_countries,
+            preferred_specialization, preparation_status, expected_admission_year,
+            preferred_universities, personal_website,
+            // Entrepreneurship
+            startup_stage, interested_industry, startup_role, startup_role_other,
+            looking_for, startup_description, startup_website,
+            // Not Decided
+            current_interest, additional_notes
         } = req.body;
+
+        const isTrue = (val) => val === 'Yes' || val === true || val === 'true';
+        const parseNum = (val) => (val !== undefined && val !== null && val !== '') ? parseFloat(val) : null;
+        const parseIntNum = (val) => (val !== undefined && val !== null && val !== '') ? parseInt(val) : null;
+        
+        const parseArray = (val) => {
+            if (Array.isArray(val)) return val;
+            if (typeof val === 'string' && val.trim()) {
+                return val.split(',').map(s => s.trim()).filter(Boolean);
+            }
+            return null;
+        };
+
+        const updateData = {
+            full_name,
+            dob: dob || null,
+            gender,
+            phone,
+            alternate_phone,
+            address,
+            city,
+            state,
+            pincode,
+            nationality,
+            differently_abled: isTrue(differently_abled),
+            nss_ncc,
+            gap_year: isTrue(gap_year) ? 1 : 0,
+            gap_reason: isTrue(gap_year) ? gap_reason : null,
+            enrollment_number,
+            branch,
+            branch_other,
+            specialization,
+            graduation_year: parseIntNum(graduation_year),
+            cgpa: parseNum(cgpa),
+            sem1: parseNum(sem1),
+            sem2: parseNum(sem2),
+            sem3: parseNum(sem3),
+            sem4: parseNum(sem4),
+            sem5: parseNum(sem5),
+            sem6: parseNum(sem6),
+            sem7: parseNum(sem7),
+            sem8: parseNum(sem8),
+            tenth_percentage: parseNum(tenth_percentage),
+            twelfth_percentage: parseNum(twelfth_percentage),
+            diploma_percentage: parseNum(diploma_percentage),
+            active_backlogs: parseIntNum(active_backlogs) || 0,
+            total_backlogs: parseIntNum(total_backlogs) || 0,
+            skills,
+            certifications,
+            career_goal,
+            preferred_locations: parseArray(preferred_locations),
+            preferred_job_type,
+            expected_salary,
+            interested_domains: parseArray(interested_domains),
+            linkedin_url,
+            github_url,
+            portfolio_url,
+            resume_url,
+            photo_url,
+            father_name,
+            father_occupation,
+            father_phone,
+            mother_name,
+            mother_occupation,
+            mother_phone,
+            annual_family_income,
+            siblings: parseIntNum(siblings) || 0,
+            // Higher Studies
+            preferred_degree,
+            preferred_degree_other,
+            study_location,
+            preferred_countries: parseArray(preferred_countries),
+            preferred_specialization,
+            preparation_status: parseArray(preparation_status),
+            expected_admission_year,
+            preferred_universities,
+            personal_website,
+            // Entrepreneurship
+            startup_stage,
+            interested_industry,
+            startup_role,
+            startup_role_other,
+            looking_for: parseArray(looking_for),
+            startup_description,
+            startup_website,
+            // Not Decided
+            current_interest,
+            additional_notes,
+            approval_status: 'pending', // Revert to pending on edit
+            rejection_reason: null, // Clear any previous rejection reason
+            updated_at: new Date().toISOString()
+        };
 
         const { data, error } = await supabase
             .from('students')
-            .update({ 
-                phone, 
-                personal_email, 
-                tenth_percentage, 
-                twelfth_percentage, 
-                cgpa, 
-                graduation_year,
-                approval_status: 'pending', // Revert to pending on edit
-                rejection_reason: null // Clear any previous rejection reason
-            })
+            .update(updateData)
             .eq('id', studentId) // Security check
             .select();
 
@@ -164,7 +248,7 @@ exports.updateProfile = async (req, res) => {
 // 4. Register for drive
 exports.applyToDrive = async (req, res) => {
     try {
-        const { drive_id } = req.body;
+        const drive_id = req.params.drive_id || req.body.drive_id;
         const student_id = req.user.id;
         const college_id = req.user.college_id;
 
@@ -172,8 +256,8 @@ exports.applyToDrive = async (req, res) => {
 
         // 1. Check Deadline: Pehle drive ki details fetch karein
         const { data: drive, error: driveError } = await supabase
-            .from('drives')
-            .select('last_date, company_name')
+            .from('placement_drives')
+            .select('*')
             .eq('id', drive_id)
             .single();
 
@@ -183,9 +267,9 @@ exports.applyToDrive = async (req, res) => {
 
         // --- DEADLINE CHECK LOGIC ---
         const today = new Date();
-        const deadline = new Date(drive.last_date);
+        const deadline = drive.registration_deadline ? new Date(drive.registration_deadline) : null;
 
-        if (today > deadline) {
+        if (deadline && today > deadline) {
             return res.status(400).json({ 
                 message: `Application closed! The deadline for ${drive.company_name} was ${deadline.toDateString()}.` 
             });
@@ -197,72 +281,153 @@ exports.applyToDrive = async (req, res) => {
             .select('id')
             .eq('drive_id', drive_id)
             .eq('student_id', student_id)
-            .maybeSingle(); // 'single' ki jagah 'maybeSingle' error avoid karta hai agar data na ho
+            .maybeSingle();
 
         if (existingApp) {
             return res.status(400).json({ message: "You have already applied for this drive." });
         }
 
-        // 3. Final Step: Application Insert karein
-        const { data, error: insertError } = await supabase
+        // 3. Determine Registration Type and Insert Application
+        const hasExternalLink = Boolean(drive.registration_link && drive.registration_link.trim().length > 0);
+
+        let insertObj = {
+            drive_id,
+            student_id,
+            college_id: college_id || drive.college_id,
+            status: 'APPLIED'
+        };
+
+        let { data, error: insertError } = await supabase
             .from('applications')
-            .insert([{
-                drive_id,
-                student_id,
-                college_id,
-                status: 'PENDING'
-            }])
+            .insert([insertObj])
             .select();
+
+        // Fallback: If status_check rejects uppercase 'APPLIED', try titlecase 'Applied' or omit status to use table DEFAULT
+        if (insertError && insertError.message.includes('status_check')) {
+            console.warn("Retrying application insert with TitleCase 'Applied'...");
+            insertObj.status = 'Applied';
+            let retryRes = await supabase.from('applications').insert([insertObj]).select();
+            
+            if (retryRes.error && retryRes.error.message.includes('status_check')) {
+                console.warn("Retrying application insert with default table status...");
+                delete insertObj.status;
+                retryRes = await supabase.from('applications').insert([insertObj]).select();
+            }
+
+            data = retryRes.data;
+            insertError = retryRes.error;
+        }
 
         if (insertError) throw insertError;
 
         res.status(201).json({
             success: true,
-            message: `Successfully applied for ${drive.company_name}!`,
+            is_external: hasExternalLink,
+            external_url: hasExternalLink ? drive.registration_link.trim() : null,
+            message: hasExternalLink 
+                ? `Application initiated! Redirecting to ${drive.company_name} registration portal...`
+                : `Successfully applied for ${drive.company_name}!`,
             application: data[0]
         });
 
     } catch (error) {
         console.error("Apply Error:", error.message);
-        res.status(500).json({ message: "Internal server error during application." });
+        res.status(500).json({ message: error.message || "Internal server error during application." });
     }
 };
 
 // 5. Get registered drives
 exports.getRegisteredDrives = async (req, res) => {
     try {
-        const student_id = req.user.id; // Token se automatic ID fetch hogi
+        const student_id = req.user.id;
 
-        // Applications fetch karein aur Drives table se company details join karein
-        const { data, error } = await supabase
+        // 1. Fetch student's applications
+        const { data: applications, error: appError } = await supabase
             .from('applications')
-            .select(`
-                id,
-                status,
-                applied_at,
-                drive_id,
-                drives (
-                    company_name,
-                    job_role,
-                    salary_package,
-                    last_date,
-                    location
-                )
-            `)
+            .select('*')
             .eq('student_id', student_id)
-            .order('applied_at', { ascending: false }); // Latest applications upar dikhengi
+            .order('applied_at', { ascending: false });
 
-        if (error) throw error;
+        if (appError) throw appError;
+
+        if (!applications || applications.length === 0) {
+            return res.status(200).json({
+                success: true,
+                count: 0,
+                applications: []
+            });
+        }
+
+        // 2. Fetch corresponding placement_drives
+        const driveIds = [...new Set(applications.map(app => app.drive_id).filter(Boolean))];
+        let drivesMap = {};
+
+        if (driveIds.length > 0) {
+            const { data: drives, error: driveError } = await supabase
+                .from('placement_drives')
+                .select('*')
+                .in('id', driveIds);
+
+            if (!driveError && drives) {
+                drives.forEach(d => {
+                    drivesMap[d.id] = d;
+                });
+            }
+        }
+
+        // 3. Join drive details into applications object
+        const formattedApplications = applications.map(app => {
+            const drive = drivesMap[app.drive_id] || {};
+            const companyName = drive.company_name || 'N/A';
+            const jobRole = drive.job_role || 'N/A';
+            const locations = Array.isArray(drive.work_locations) ? drive.work_locations.join(', ') : (drive.work_locations || 'N/A');
+            
+            return {
+                ...app,
+                company_name: companyName,
+                company: companyName,
+                job_role: jobRole,
+                role: jobRole,
+                drives: {
+                    company_name: companyName,
+                    job_role: jobRole,
+                    salary_package: drive.salary_package || drive.package_details || 'N/A',
+                    last_date: drive.registration_deadline || drive.drive_date,
+                    location: locations
+                },
+                placement_drives: drive
+            };
+        });
 
         res.status(200).json({
             success: true,
-            count: data.length,
-            applications: data
+            count: formattedApplications.length,
+            applications: formattedApplications
         });
 
     } catch (error) {
         console.error("Fetch My Applications Error:", error.message);
         res.status(500).json({ message: "Could not fetch your applications", error: error.message });
     }
+};
 
+// 6. Upload file (Resume / Photo)
+exports.uploadFile = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({ message: "No file uploaded." });
+        }
+        
+        // Generate static URL for the file
+        const fileUrl = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
+        
+        res.status(200).json({
+            success: true,
+            fileUrl,
+            filename: req.file.originalname
+        });
+    } catch (error) {
+        console.error("File Upload Error:", error.message);
+        res.status(500).json({ message: "File upload failed", error: error.message });
+    }
 };

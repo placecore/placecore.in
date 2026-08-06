@@ -63,6 +63,7 @@ const verifyToken = async (req, res, next) => {
             req.user = {
                 ...decoded,
                 status: userRecord.status,
+                role: userRecord.role || decoded.role,
                 college_id: userRecord.college_id || decoded.college_id,
                 approval_status: studentRes?.data?.approval_status || (userRecord.approval_status ? userRecord.approval_status : null)
             };

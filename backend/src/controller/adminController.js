@@ -132,37 +132,58 @@ exports.addTPO = async (req, res) => {
 };
 
 // 3. DELETE TPO (Auth + Database)
-// 3. DELETE TPO (Database FIRST, then Auth)
+// 3. DELETE / DISABLE TPO (Preserves student and institutional data)
 exports.deleteTPO = async (req, res) => {
     try {
         const { id } = req.params;
-        console.log("Starting deletion for TPO ID:", id);
+        const targetId = (id || '').trim();
+        console.log("Request to delete/disable TPO ID:", targetId);
 
-        // STEP 1: Delete from public.tpos table first
-        // This removes the foreign key reference so Auth delete can succeed.
-        const { error: dbError } = await supabase
+        if (!targetId) {
+            return res.status(400).json({ message: "TPO ID is required." });
+        }
+
+        // Disable/Deactivate TPO account to preserve data integrity and audit history
+        const { data, error } = await supabase
             .from('tpos')
-            .delete()
-            .eq('id', id);
+            .update({ status: 'Inactive' })
+            .eq('id', targetId)
+            .select();
 
-        if (dbError) {
-            console.error("Database Delete Error:", dbError.message);
-            throw dbError;
+        if (error) {
+            console.error("Database Disable Error in deleteTPO:", error.message);
+            return res.status(400).json({ message: error.message });
         }
 
-        // STEP 2: Now delete from Supabase Auth
-        const { error: authError } = await supabase.auth.admin.deleteUser(id);
-        
-        if (authError) {
-            console.warn("Auth delete failed, but DB record is gone:", authError.message);
-            // We don't necessarily throw here if the DB record is already deleted,
-            // but you should log it for manual cleanup.
-        }
-        
-        res.status(200).json({ message: "TPO Deleted Successfully from DB and Auth" });
+        return res.status(200).json({ 
+            message: "TPO account disabled (Deactivated) successfully.", 
+            disabled: true, 
+            status: 'Inactive',
+            data: data[0]
+        });
     } catch (error) {
-        console.error("Final Delete Error:", error.message);
-        res.status(500).json({ message: error.message });
+        console.error("Delete/Disable TPO Error:", error.message);
+        return res.status(500).json({ message: error.message });
+    }
+};
+
+// TOGGLE TPO STATUS (Active / Inactive)
+exports.toggleTPOStatus = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { status } = req.body;
+        const targetStatus = status || 'Inactive';
+
+        const { data, error } = await supabase
+            .from('tpos')
+            .update({ status: targetStatus })
+            .eq('id', id)
+            .select();
+
+        if (error) throw error;
+        return res.status(200).json({ message: `TPO status updated to ${targetStatus}`, data: data[0] });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
     }
 };
 
@@ -196,15 +217,26 @@ exports.addCollege = async (req, res) => {
       return res.status(400).json({ error: "College Name and Code are required" });
     }
 
-    const { data, error } = await supabase
+    let insertObj = { 
+        college_name: collegeName, 
+        college_code: collegeCode, 
+        city: city, 
+        state: state,
+        status: 'Active'
+    };
+
+    let { data, error } = await supabase
       .from('colleges')
-      .insert([{ 
-          college_name: collegeName, 
-          college_code: collegeCode, 
-          city: city, 
-          state: state 
-      }])
+      .insert([insertObj])
       .select();
+
+    // Fallback if status column has not been added to colleges table yet
+    if (error && error.message.includes('status')) {
+      delete insertObj.status;
+      const fallbackRes = await supabase.from('colleges').insert([insertObj]).select();
+      data = fallbackRes.data;
+      error = fallbackRes.error;
+    }
 
     if (error) throw error;
     res.status(201).json({ message: "College added successfully", data });
@@ -213,38 +245,75 @@ exports.addCollege = async (req, res) => {
   }
 };
 
-// 6. DELETE COLLEGE (Strict Version)
+// 6. DELETE / DISABLE COLLEGE (Preserves institutional records)
 exports.deleteCollege = async (req, res) => {
   try {
     const { id } = req.params;
-    console.log("Request to delete ID:", id);
+    const targetId = (id || '').trim();
+    console.log("Request to delete/disable College ID:", targetId);
 
-    // 1. Perform Delete and ask for the 'count' of deleted rows
-    const { data, error, count } = await supabase
-      .from('colleges')
-      .delete({ count: 'exact' }) // Request exact count of deleted rows
-      .eq('id', id.trim());       // Trim spaces to prevent ID mismatch
-
-    // 2. Check for Database Errors
-    if (error) {
-      console.error("Supabase Error:", error.message);
-      return res.status(400).json({ message: error.message });
+    if (!targetId) {
+      return res.status(400).json({ message: "College ID is required." });
     }
 
-    // 3. CRITICAL CHECK: Did we actually delete anything?
-    if (count === 0) {
-      console.error("⚠️ Delete Failed: ID not found or RLS blocked it.");
-      return res.status(404).json({ 
-        message: "College not found or could not be deleted. Check RLS policies or ID." 
-      });
+    // Try updating college status if column exists
+    const { error: colErr } = await supabase.from('colleges').update({ status: 'Inactive' }).eq('id', targetId);
+    if (colErr) {
+      console.warn("Colleges status column update notice:", colErr.message);
     }
 
-    console.log("Successfully deleted row. Count:", count);
-    res.status(200).json({ message: "College Deleted Successfully" });
+    // Disable all associated TPOs, Students, and Admins under this college ID
+    await supabase.from('tpos').update({ status: 'Inactive' }).eq('college_id', targetId).catch(e => console.warn(e.message));
+    await supabase.from('students').update({ status: 'Inactive' }).eq('college_id', targetId).catch(e => console.warn(e.message));
+    await supabase.from('admins').update({ status: 'Inactive' }).eq('college_id', targetId).catch(e => console.warn(e.message));
+
+    return res.status(200).json({ 
+      message: "College and all associated TPO & Student accounts disabled (Deactivated) successfully.", 
+      disabled: true, 
+      status: 'Inactive' 
+    });
 
   } catch (error) {
-    console.error("Server Error:", error.message);
-    res.status(500).json({ message: error.message });
+    console.error("Server Error in deleteCollege:", error.message);
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+// TOGGLE COLLEGE STATUS (Active / Inactive)
+exports.toggleCollegeStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+    const targetStatus = status || 'Inactive';
+
+    // Try updating colleges status column if present
+    const { data, error } = await supabase
+      .from('colleges')
+      .update({ status: targetStatus })
+      .eq('id', id)
+      .select();
+
+    if (error) {
+      console.warn("Colleges status column update notice:", error.message);
+    }
+
+    // Synchronize TPOs and Students status with College
+    if (targetStatus === 'Inactive') {
+      await supabase.from('tpos').update({ status: 'Inactive' }).eq('college_id', id).catch(() => {});
+      await supabase.from('students').update({ status: 'Inactive' }).eq('college_id', id).catch(() => {});
+      await supabase.from('admins').update({ status: 'Inactive' }).eq('college_id', id).catch(() => {});
+    } else if (targetStatus === 'Active') {
+      await supabase.from('tpos').update({ status: 'Active' }).eq('college_id', id).catch(() => {});
+      await supabase.from('students').update({ status: 'Active' }).eq('college_id', id).catch(() => {});
+      await supabase.from('admins').update({ status: 'Active' }).eq('college_id', id).catch(() => {});
+    }
+
+    return res.status(200).json({ 
+      message: `College accounts updated to ${targetStatus}`, 
+      data: (data && data[0]) ? data[0] : { id, status: targetStatus }
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
   }
 };
 
@@ -252,10 +321,13 @@ exports.deleteCollege = async (req, res) => {
 exports.getDashboardStats = async (req, res) => {
     try {
         let collegesQuery = supabase.from('colleges').select('*').order('created_at', { ascending: false });
-        let tposQuery = supabase.from('tpos').select('*, colleges(college_name)').order('created_at', { ascending: false });
-        let studentsQuery = supabase.from('students').select('id', { count: 'exact', head: true });
+        let tposQuery = supabase.from('tpos').select('*, colleges(id, college_name)').order('created_at', { ascending: false });
+        let studentsQuery = supabase.from('students').select('id, college_id');
 
-        if (req.user && req.user.role !== 'super_admin' && req.user.college_id) {
+        const userRole = (req.user?.role || '').toLowerCase();
+        const isSuperAdmin = !req.user || userRole === 'super_admin' || userRole === 'superadmin';
+
+        if (!isSuperAdmin && req.user?.college_id) {
             collegesQuery = collegesQuery.eq('id', req.user.college_id);
             tposQuery = tposQuery.eq('college_id', req.user.college_id);
             studentsQuery = studentsQuery.eq('college_id', req.user.college_id);
@@ -270,10 +342,12 @@ exports.getDashboardStats = async (req, res) => {
         if (collegesRes.error) throw collegesRes.error;
         if (tposRes.error) throw tposRes.error;
 
+        const totalStudents = Array.isArray(studentsRes.data) ? studentsRes.data.length : (studentsRes.count || 0);
+
         res.status(200).json({
             colleges: collegesRes.data || [],
             tpos: tposRes.data || [],
-            totalStudents: studentsRes.count || 0
+            totalStudents: totalStudents
         });
     } catch (error) {
         console.error("Error fetching dashboard stats:", error.message);
@@ -286,16 +360,23 @@ exports.getStudents = async (req, res) => {
     try {
         let query = supabase
             .from('students')
-            .select('*, colleges(college_name, college_code)')
+            .select('*, colleges(id, college_name, college_code)')
             .order('created_at', { ascending: false });
 
-        if (req.user && req.user.role !== 'super_admin' && req.user.college_id) {
+        const userRole = (req.user?.role || '').toLowerCase();
+        const isSuperAdmin = !req.user || userRole === 'super_admin' || userRole === 'superadmin';
+
+        if (!isSuperAdmin && req.user?.college_id) {
             query = query.eq('college_id', req.user.college_id);
         }
 
         const { data, error } = await query;
 
-        if (error) throw error;
+        if (error) {
+            console.error("Supabase Error in getStudents:", error.message);
+            throw error;
+        }
+
         res.status(200).json(data || []);
     } catch (error) {
         console.error("Error fetching students:", error.message);

@@ -119,7 +119,7 @@ exports.getStudents = async (req, res) => {
         const college_id = req.user?.college_id;
         let query = supabase
             .from('students')
-            .select('id, full_name, personal_email, enrollment_number, branch, graduation_year, cgpa, placement_status, status, approval_status, rejection_reason, created_at')
+            .select('*')
             .order('created_at', { ascending: false });
 
         if (college_id) {
@@ -530,6 +530,8 @@ exports.getCollegeApplications = async (req, res) => {
                 id,
                 status,
                 applied_at,
+                drive_id,
+                student_id,
                 placement_drives (
                     id,
                     company_name,
@@ -548,9 +550,42 @@ exports.getCollegeApplications = async (req, res) => {
             .eq('college_id', college_id)
             .order('applied_at', { ascending: false });
 
-        if (error) throw error;
+        if (error) {
+            console.log("PostgREST Error:", error);
+            // Fallback manual join if PostgREST relationship cache fails
+            const { data: apps, error: appError } = await supabase
+                .from('applications')
+                .select('*')
+                .eq('college_id', college_id)
+                .order('applied_at', { ascending: false });
 
-        res.status(200).json({ success: true, applications: data || [] });
+            if (appError) throw appError;
+
+            const driveIds = [...new Set((apps || []).map(a => a.drive_id).filter(Boolean))];
+            const studentIds = [...new Set((apps || []).map(a => a.student_id).filter(Boolean))];
+
+            const [drivesRes, studentsRes] = await Promise.all([
+                driveIds.length > 0 ? supabase.from('placement_drives').select('id, company_name, job_role, work_locations').in('id', driveIds) : { data: [] },
+                studentIds.length > 0 ? supabase.from('students').select('id, full_name, personal_email, branch, cgpa, enrollment_number').in('id', studentIds) : { data: [] }
+            ]);
+
+            const drivesMap = {};
+            (drivesRes.data || []).forEach(d => { drivesMap[d.id] = d; });
+            const studentsMap = {};
+            (studentsRes.data || []).forEach(s => { studentsMap[s.id] = s; });
+
+            const formatted = (apps || []).map(app => ({
+                ...app,
+                placement_drives: drivesMap[app.drive_id] || null,
+                students: studentsMap[app.student_id] || null
+            }));
+
+            console.log(`Fallback mapped ${formatted.length} applications for college ${college_id}`);
+            return res.status(200).json({ success: true, applications: formatted, debug_college_id: college_id });
+        }
+
+        console.log(`Primary query returned ${data ? data.length : 0} applications for college ${college_id}`);
+        res.status(200).json({ success: true, applications: data || [], debug_college_id: college_id, debug_data_length: data ? data.length : 0 });
     } catch (error) {
         console.error("Error fetching college applications:", error.message);
         res.status(500).json({ message: error.message });

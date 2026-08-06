@@ -42,7 +42,7 @@ router.post('/add-drive', driveController.addDrive);
 router.put('/update-drive/:id', driveController.updateDrive);
 
 //7. Delete Drive
-router.delete('/delete-drive', driveController.deleteDrive);
+router.delete('/delete-drive/:id', driveController.deleteDrive);
 
 //8. Bulk Upload Route
 router.post('/bulk-upload-students', upload.single('file'), tpoController.bulkUploadStudents);

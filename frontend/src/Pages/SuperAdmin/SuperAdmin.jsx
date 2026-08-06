@@ -25,13 +25,13 @@ export const ModuleGuard = ({ module, children }) => {
   return children;
 };
 
-const SuperAdmin = () => {
+const SuperAdmin = ({ children }) => {
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Derive active tab from route path (e.g., /superadmin/colleges -> 'colleges')
-  const pathSegment = location.pathname.split('/')[2];
-  const activeTab = pathSegment || 'dashboard';
+  // Derive active tab from route path (e.g., /cdgi/superadmin/colleges -> 'colleges')
+  const saMatch = location.pathname.match(/\/superadmin\/?(.*)$/);
+  const activeTab = (saMatch && saMatch[1]) ? saMatch[1] : 'dashboard';
 
   return (
     <div className="flex h-screen bg-[#f3f5f8] overflow-hidden font-sans text-gray-900">
@@ -54,7 +54,7 @@ const SuperAdmin = () => {
 
         {/* ── Only this scrolls ── */}
         <main className="flex-1 overflow-y-auto p-6">
-          <Outlet />
+          {children || <Outlet />}
         </main>
 
       </div>

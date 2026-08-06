@@ -28,5 +28,6 @@ export const getDrives             = ()       => api.get('/api/student/drives');
 export const getMyApplications     = ()       => api.get('/api/student/applications');
 export const applyToDrive          = (id)     => api.post(`/api/student/apply/${id}`);
 export const getNotifications      = ()       => api.get('/api/student/notifications');
+export const getNotices            = ()       => api.get('/api/student/notices');
  
 export default api;

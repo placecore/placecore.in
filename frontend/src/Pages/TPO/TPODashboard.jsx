@@ -230,12 +230,12 @@ const RecentStudents = ({ setActiveTab: externalSetActiveTab }) => {
   );
 };
  
-const TPODashboard = () => {
+const TPODashboard = ({ children }) => {
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   
-  const pathSegment = location.pathname.split('/')[2];
-  const activeTab = pathSegment || 'dashboard';
+  const tpoMatch = location.pathname.match(/\/tpo\/?(.*)$/);
+  const activeTab = (tpoMatch && tpoMatch[1]) ? tpoMatch[1] : 'dashboard';
 
   return (
     <div className="flex h-screen bg-[#f3f5f8] overflow-hidden font-sans text-gray-900">
@@ -246,7 +246,7 @@ const TPODashboard = () => {
       <div className="flex flex-col flex-1 min-w-0 lg:ml-[228px]">
         <TPONavbar activeTab={activeTab} onMenuClick={() => setSidebarOpen(true)} />
         <main className="flex-1 overflow-y-auto p-6">
-          <Outlet />
+          {children || <Outlet />}
         </main>
       </div>
     </div>

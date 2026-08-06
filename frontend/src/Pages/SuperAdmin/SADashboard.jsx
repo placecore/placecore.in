@@ -140,8 +140,17 @@ const SADashboard = ({ changeTab: externalChangeTab }) => {
       } catch (e) {
         console.error("Dashboard stats load fallback:", e);
         try {
-          const [c, t] = await Promise.all([getColleges(), getTPOs()]);
-          setData({ colleges: c || [], tpos: t || [], totalStudents: 0 });
+          const [c, t, s] = await Promise.all([
+            getColleges().catch(() => []), 
+            getTPOs().catch(() => []),
+            getStudents().catch(() => [])
+          ]);
+          const studentList = Array.isArray(s) ? s : (s?.data || s?.students || []);
+          setData({ 
+            colleges: Array.isArray(c) ? c : (c?.colleges || c?.data || []), 
+            tpos: Array.isArray(t) ? t : (t?.tpos || t?.data || []), 
+            totalStudents: studentList.length 
+          });
         } catch (err) {
           console.error(err);
         }

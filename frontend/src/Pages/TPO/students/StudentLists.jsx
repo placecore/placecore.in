@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Plus, Trash2, Upload, Loader2, GraduationCap, Edit, Eye, X, CheckCircle2 } from 'lucide-react';
+import { Search, Plus, Trash2, Upload, Loader2, GraduationCap, Edit, Eye, X, CheckCircle2, FileText, Link } from 'lucide-react';
 import { getStudents, deleteStudent, approveStudent, rejectStudent } from '../../../services/tpoService';
 import AddStudent from './AddStudent';
 import BulkUpload from './BulkUpload';
@@ -21,61 +21,437 @@ const StatusBadge = ({ status }) => {
 
 /* ── View/Edit Student Modal ── */
 const ViewStudentModal = ({ student, onClose }) => {
+  const [activeTab, setActiveTab] = useState('Overview');
   if (!student) return null;
-  return (
-    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 font-sans">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md border border-gray-100 overflow-hidden">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 border border-teal-100 flex items-center justify-center font-bold text-base flex-shrink-0">
-              {(student.full_name || 'S').charAt(0).toUpperCase()}
+
+  const tabs = ['Overview', 'Academics', 'Career', 'Family & Address'];
+
+  const renderOverview = () => (
+    <div className="space-y-4">
+      <div className="flex items-center gap-5 bg-gray-50 p-4 rounded-xl border border-gray-100">
+        {student.photo_url ? (
+          <img src={student.photo_url} alt="Profile" className="w-16 h-16 rounded-xl object-cover border border-gray-200 shrink-0 animate-fade-in" />
+        ) : (
+          <div className="w-16 h-16 rounded-xl bg-teal-50 text-teal-600 border border-teal-100 flex items-center justify-center font-bold text-lg shrink-0">
+            {(student.full_name || 'S').charAt(0).toUpperCase()}
+          </div>
+        )}
+        <div className="min-w-0">
+          <h4 className="text-sm font-bold text-gray-800 truncate">{student.full_name || 'N/A'}</h4>
+          <p className="text-xs text-gray-400 truncate">{student.personal_email || student.email || '—'}</p>
+          <div className="flex items-center gap-2 mt-1">
+            <span className="text-[10px] bg-teal-50 text-teal-700 px-2 py-0.5 rounded font-semibold border border-teal-100">
+              {student.branch === 'Other' && student.branch_other ? `Other (${student.branch_other})` : (student.branch || 'General')}
+            </span>
+            <span className="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded font-semibold border border-gray-200">
+              Batch {student.graduation_year || 'N/A'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3.5 text-xs">
+        <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Enrollment No.</p>
+          <p className="font-bold text-gray-800 mt-0.5">{student.enrollment_number || '—'}</p>
+        </div>
+        <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Phone</p>
+          <p className="font-bold text-gray-800 mt-0.5">{student.phone || '—'}</p>
+        </div>
+        <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Date of Birth</p>
+          <p className="font-bold text-gray-800 mt-0.5">{student.dob ? student.dob.substring(0, 10) : '—'}</p>
+        </div>
+        <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Gender</p>
+          <p className="font-bold text-gray-800 mt-0.5">{student.gender || '—'}</p>
+        </div>
+        <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Nationality</p>
+          <p className="font-bold text-gray-800 mt-0.5">{student.nationality || '—'}</p>
+        </div>
+        <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Alternate Phone</p>
+          <p className="font-bold text-gray-800 mt-0.5">{student.alternate_phone || '—'}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3.5 bg-gray-50/40 p-3.5 rounded-xl border border-gray-100 text-xs">
+        <div className="flex items-center justify-between col-span-2">
+          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Approval Status</span>
+          <span className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase ${
+            student.approval_status === 'approved' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+            student.approval_status === 'rejected' ? 'bg-red-50 text-red-700 border border-red-200' :
+            'bg-amber-50 text-amber-700 border border-amber-200'
+          }`}>{student.approval_status || 'Pending'}</span>
+        </div>
+        {student.approval_status === 'rejected' && student.rejection_reason && (
+          <div className="col-span-2 mt-2 p-2.5 bg-red-50 border border-red-100 rounded-xl text-red-700 text-[11px]">
+            <span className="font-bold">Rejection Reason:</span> {student.rejection_reason}
+          </div>
+        )}
+      </div>
+
+      {student.resume_url && (
+        <div className="flex items-center justify-between p-3 bg-emerald-50/40 border border-emerald-100 rounded-xl">
+          <div className="flex items-center gap-2 text-emerald-750">
+            <FileText size={16} />
+            <span className="font-semibold text-xs truncate max-w-[200px]">Student Resume PDF</span>
+          </div>
+          <a href={student.resume_url} target="_blank" rel="noreferrer" className="text-xs font-bold text-teal-600 hover:underline">
+            Open Resume
+          </a>
+        </div>
+      )}
+    </div>
+  );
+
+  const renderAcademics = () => (
+    <div className="space-y-4 text-xs">
+      <div className="grid grid-cols-3 gap-3 bg-gray-50 p-3 rounded-xl border border-gray-100">
+        <div className="text-center border-r border-gray-200 last:border-0">
+          <p className="text-[9px] font-bold text-gray-400 uppercase">10th Class</p>
+          <p className="text-sm font-bold text-gray-800 mt-0.5">{student.tenth_percentage || '0'}%</p>
+        </div>
+        <div className="text-center border-r border-gray-200 last:border-0">
+          <p className="text-[9px] font-bold text-gray-400 uppercase">12th Class</p>
+          <p className="text-sm font-bold text-gray-800 mt-0.5">{student.twelfth_percentage || '0'}%</p>
+        </div>
+        <div className="text-center">
+          <p className="text-[9px] font-bold text-gray-400 uppercase">Diploma</p>
+          <p className="text-sm font-bold text-gray-800 mt-0.5">{student.diploma_percentage || '0'}%</p>
+        </div>
+      </div>
+
+      <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100 space-y-2">
+        <div className="flex items-center justify-between border-b border-gray-150 pb-1.5 text-[11px] font-semibold text-gray-400">
+          <span>Current CGPA</span>
+          <span className="text-teal-600 font-bold">{student.cgpa !== null && student.cgpa !== undefined ? student.cgpa : '0.00'}</span>
+        </div>
+        <div className="grid grid-cols-4 gap-2 text-center text-[11px]">
+          {[1, 2, 3, 4, 5, 6, 7, 8].map(s => (
+            <div key={s} className="bg-white p-1.5 rounded border border-gray-100">
+              <p className="text-[9px] text-gray-400">Sem {s}</p>
+              <p className="font-bold text-gray-700">{student[`sem${s}`] !== null && student[`sem${s}`] !== undefined ? student[`sem${s}`] : '—'}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3.5">
+        <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+          <p className="text-[10px] font-bold text-gray-400 uppercase">Active Backlogs</p>
+          <p className="font-bold text-gray-800 mt-0.5">{student.active_backlogs !== null && student.active_backlogs !== undefined ? student.active_backlogs : '0'}</p>
+        </div>
+        <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+          <p className="text-[10px] font-bold text-gray-400 uppercase">Total Backlogs</p>
+          <p className="font-bold text-gray-800 mt-0.5">{student.total_backlogs !== null && student.total_backlogs !== undefined ? student.total_backlogs : '0'}</p>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <div>
+          <p className="text-[10px] font-bold text-gray-400 uppercase">Skills</p>
+          <p className="text-xs text-gray-700 bg-gray-50 p-2.5 rounded-xl border border-gray-100 whitespace-pre-wrap mt-1">{student.skills || '—'}</p>
+        </div>
+        <div>
+          <p className="text-[10px] font-bold text-gray-400 uppercase">Certifications</p>
+          <p className="text-xs text-gray-700 bg-gray-50 p-2.5 rounded-xl border border-gray-100 whitespace-pre-wrap mt-1">{student.certifications || '—'}</p>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderCareer = () => {
+    const goal = student.career_goal || '—';
+    return (
+      <div className="space-y-4 text-xs">
+        <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+          <p className="text-[10px] font-bold text-gray-400 uppercase">Career Goal</p>
+          <p className="font-bold text-gray-800 mt-0.5">{goal}</p>
+        </div>
+
+        {goal === 'Placement' && (
+          <>
+            <div className="grid grid-cols-2 gap-3.5">
+              <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Preferred Job Type</p>
+                <p className="font-bold text-gray-800 mt-0.5">{student.preferred_job_type || '—'}</p>
+              </div>
+              <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Expected Salary</p>
+                <p className="font-bold text-gray-800 mt-0.5">{student.expected_salary || '—'}</p>
+              </div>
             </div>
             <div>
-              <h3 className="text-base font-bold text-gray-900">{student.full_name || 'Student Record'}</h3>
-              <p className="text-xs text-gray-400 font-medium">{student.personal_email || student.email || '—'}</p>
+              <p className="text-[10px] font-bold text-gray-400 uppercase">Preferred Locations</p>
+              <p className="text-xs text-gray-700 mt-1">{Array.isArray(student.preferred_locations) ? student.preferred_locations.join(', ') : (student.preferred_locations || '—')}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold text-gray-400 uppercase">Interested Domains</p>
+              <p className="text-xs text-gray-700 mt-1">{Array.isArray(student.interested_domains) ? student.interested_domains.join(', ') : (student.interested_domains || '—')}</p>
+            </div>
+          </>
+        )}
+
+        {goal === 'Higher Studies (PG)' && (
+          <>
+            <div className="grid grid-cols-2 gap-3.5">
+              <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Preferred Degree</p>
+                <p className="font-bold text-gray-800 mt-0.5">
+                  {student.preferred_degree === 'Other' && student.preferred_degree_other
+                    ? `Other (${student.preferred_degree_other})`
+                    : (student.preferred_degree || '—')}
+                </p>
+              </div>
+              <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Study Location</p>
+                <p className="font-bold text-gray-800 mt-0.5">{student.study_location || '—'}</p>
+              </div>
+              <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Preferred Specialization</p>
+                <p className="font-bold text-gray-800 mt-0.5">{student.preferred_specialization || '—'}</p>
+              </div>
+              <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Expected Admission Year</p>
+                <p className="font-bold text-gray-800 mt-0.5">{student.expected_admission_year || '—'}</p>
+              </div>
+            </div>
+            {student.preferred_countries && (
+              <div>
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Preferred Countries</p>
+                <p className="text-xs text-gray-700 mt-1">{Array.isArray(student.preferred_countries) ? student.preferred_countries.join(', ') : (student.preferred_countries || '—')}</p>
+              </div>
+            )}
+            {student.preparation_status && (
+              <div>
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Preparation Status</p>
+                <p className="text-xs text-gray-700 mt-1">{Array.isArray(student.preparation_status) ? student.preparation_status.join(', ') : (student.preparation_status || '—')}</p>
+              </div>
+            )}
+            {student.preferred_universities && (
+              <div>
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Preferred Universities</p>
+                <p className="text-xs text-gray-700 mt-1">{student.preferred_universities}</p>
+              </div>
+            )}
+          </>
+        )}
+
+        {goal === 'Entrepreneurship' && (
+          <>
+            <div className="grid grid-cols-2 gap-3.5">
+              <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Startup Stage</p>
+                <p className="font-bold text-gray-800 mt-0.5">{student.startup_stage || '—'}</p>
+              </div>
+              <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Interested Industry</p>
+                <p className="font-bold text-gray-800 mt-0.5">{student.interested_industry || '—'}</p>
+              </div>
+              <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100 col-span-2">
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Startup Role</p>
+                <p className="font-bold text-gray-800 mt-0.5">
+                  {student.startup_role === 'Other' && student.startup_role_other
+                    ? `Other (${student.startup_role_other})`
+                    : (student.startup_role || '—')}
+                </p>
+              </div>
+            </div>
+            {student.looking_for && (
+              <div>
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Looking For</p>
+                <p className="text-xs text-gray-700 mt-1">{Array.isArray(student.looking_for) ? student.looking_for.join(', ') : (student.looking_for || '—')}</p>
+              </div>
+            )}
+            {student.startup_description && (
+              <div>
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Startup Description</p>
+                <p className="text-xs text-gray-700 bg-gray-50 p-2.5 rounded-xl border border-gray-100 whitespace-pre-wrap mt-1">{student.startup_description || '—'}</p>
+              </div>
+            )}
+          </>
+        )}
+
+        {goal === 'Not Decided' && (
+          <>
+            <div className="grid grid-cols-2 gap-3.5">
+              <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Current Interest</p>
+                <p className="font-bold text-gray-800 mt-0.5">{student.current_interest || '—'}</p>
+              </div>
+              <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Interested Domains</p>
+                <p className="font-bold text-gray-800 mt-0.5">{Array.isArray(student.interested_domains) ? student.interested_domains.join(', ') : (student.interested_domains || '—')}</p>
+              </div>
+            </div>
+            {student.preferred_locations && (
+              <div>
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Preferred Locations</p>
+                <p className="text-xs text-gray-700 mt-1">{Array.isArray(student.preferred_locations) ? student.preferred_locations.join(', ') : (student.preferred_locations || '—')}</p>
+              </div>
+            )}
+            {student.additional_notes && (
+              <div>
+                <p className="text-[10px] font-bold text-gray-400 uppercase">Additional Notes</p>
+                <p className="text-xs text-gray-700 bg-gray-50 p-2.5 rounded-xl border border-gray-100 whitespace-pre-wrap mt-1">{student.additional_notes}</p>
+              </div>
+            )}
+          </>
+        )}
+
+        <div className="space-y-2 bg-gray-50 p-3.5 rounded-xl border border-gray-100">
+          <p className="text-[10px] font-bold text-gray-400 uppercase">Online Presence</p>
+          <div className="space-y-1.5 mt-2 flex flex-col">
+            {student.linkedin_url && (
+              <a href={student.linkedin_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-blue-600 hover:underline">
+                <Link size={12} /> LinkedIn Profile
+              </a>
+            )}
+            {goal === 'Placement' && student.github_url && (
+              <a href={student.github_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-gray-800 hover:underline">
+                <Link size={12} /> GitHub Profile
+              </a>
+            )}
+            {goal === 'Placement' && student.portfolio_url && (
+              <a href={student.portfolio_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-violet-600 hover:underline">
+                <Link size={12} /> Portfolio Website
+              </a>
+            )}
+            {goal === 'Higher Studies (PG)' && student.personal_website && (
+              <a href={student.personal_website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-teal-600 hover:underline">
+                <Link size={12} /> Personal Website
+              </a>
+            )}
+            {goal === 'Entrepreneurship' && student.startup_website && (
+              <a href={student.startup_website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-indigo-600 hover:underline">
+                <Link size={12} /> Startup Website
+              </a>
+            )}
+            {goal === 'Entrepreneurship' && student.github_url && (
+              <a href={student.github_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-gray-800 hover:underline">
+                <Link size={12} /> GitHub Profile
+              </a>
+            )}
+            {!student.linkedin_url && !student.github_url && !student.portfolio_url && !student.personal_website && !student.startup_website && (
+              <p className="text-xs text-gray-400">No profile links provided.</p>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderFamily = () => (
+    <div className="space-y-4 text-xs">
+      <div className="grid grid-cols-2 gap-3 bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+        <div className="col-span-2 pb-1 border-b border-gray-200">
+          <p className="text-xs font-bold text-gray-700">Father's Information</p>
+        </div>
+        <div>
+          <p className="text-[9px] font-bold text-gray-400 uppercase">Name</p>
+          <p className="text-xs font-bold text-gray-800 mt-0.5">{student.father_name || '—'}</p>
+        </div>
+        <div>
+          <p className="text-[9px] font-bold text-gray-400 uppercase">Occupation</p>
+          <p className="text-xs font-bold text-gray-800 mt-0.5">{student.father_occupation || '—'}</p>
+        </div>
+        <div className="col-span-2">
+          <p className="text-[9px] font-bold text-gray-400 uppercase">Phone</p>
+          <p className="text-xs font-bold text-gray-800 mt-0.5">{student.father_phone || '—'}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+        <div className="col-span-2 pb-1 border-b border-gray-200">
+          <p className="text-xs font-bold text-gray-700">Mother's Information</p>
+        </div>
+        <div>
+          <p className="text-[9px] font-bold text-gray-400 uppercase">Name</p>
+          <p className="text-xs font-bold text-gray-800 mt-0.5">{student.mother_name || '—'}</p>
+        </div>
+        <div>
+          <p className="text-[9px] font-bold text-gray-400 uppercase">Occupation</p>
+          <p className="text-xs font-bold text-gray-800 mt-0.5">{student.mother_occupation || '—'}</p>
+        </div>
+        <div className="col-span-2">
+          <p className="text-[9px] font-bold text-gray-400 uppercase">Phone</p>
+          <p className="text-xs font-bold text-gray-800 mt-0.5">{student.mother_phone || '—'}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 text-xs">
+        <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+          <p className="text-[10px] font-bold text-gray-400 uppercase">Annual Income</p>
+          <p className="font-bold text-gray-800 mt-0.5">{student.annual_family_income || '—'}</p>
+        </div>
+        <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100">
+          <p className="text-[10px] font-bold text-gray-400 uppercase">Siblings</p>
+          <p className="font-bold text-gray-800 mt-0.5">{student.siblings !== null && student.siblings !== undefined ? student.siblings : '0'}</p>
+        </div>
+        <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100 col-span-2">
+          <p className="text-[10px] font-bold text-gray-400 uppercase">Gap Year</p>
+          <p className="font-bold text-gray-800 mt-0.5">{student.gap_year === 1 ? `Yes (Reason: ${student.gap_reason || 'N/A'})` : 'No'}</p>
+        </div>
+        <div className="bg-gray-50/50 p-3 rounded-xl border border-gray-100 col-span-2">
+          <p className="text-[10px] font-bold text-gray-400 uppercase">Permanent Address</p>
+          <p className="text-xs text-gray-800 mt-0.5 whitespace-pre-line">{`${student.address || ''}\n${student.city || ''}, ${student.state || ''} - ${student.pincode || ''}`}</p>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 font-sans overflow-y-auto">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl border border-gray-100 overflow-hidden my-8 animate-scale-up">
+        {/* Header */}
+        <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-teal-600 text-white">
+          <div className="flex items-center gap-3">
+            {student.photo_url ? (
+              <img src={student.photo_url} alt="Profile" className="w-10 h-10 rounded-xl object-cover border border-white/25 shrink-0" />
+            ) : (
+              <div className="w-10 h-10 rounded-xl bg-teal-700 flex items-center justify-center font-bold text-base shrink-0">
+                {(student.full_name || 'S').charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div>
+              <h3 className="text-base font-bold truncate max-w-[300px]">{student.full_name || 'Student Record'}</h3>
+              <p className="text-xs text-teal-100 truncate max-w-[300px]">{student.personal_email || student.email || '—'}</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-xl transition-colors">
+          <button onClick={onClose} className="p-1.5 text-teal-100 hover:text-white hover:bg-teal-700/50 rounded-xl transition-colors">
             <X size={16} />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="p-6 space-y-4 text-xs">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Enrollment No.</p>
-              <p className="font-bold text-gray-800 mt-0.5">{student.enrollment_number || '—'}</p>
-            </div>
-            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Branch</p>
-              <p className="font-bold text-gray-800 mt-0.5">{student.branch || 'General'}</p>
-            </div>
-            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Graduation Year</p>
-              <p className="font-bold text-gray-800 mt-0.5">{student.graduation_year || '—'}</p>
-            </div>
-            <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Current CGPA</p>
-              <p className="font-bold text-teal-600 mt-0.5">{student.cgpa !== null && student.cgpa !== undefined ? student.cgpa : '0.00'}</p>
-            </div>
-          </div>
+        {/* Tab Buttons */}
+        <div className="flex border-b border-gray-100 bg-gray-50/50 px-4">
+          {tabs.map(tab => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`py-3 px-4 text-xs font-bold border-b-2 transition-all ${
+                activeTab === tab ? 'border-teal-600 text-teal-600 font-extrabold' : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
 
-          <div className="bg-gray-50 p-3 rounded-xl border border-gray-100 flex items-center justify-between">
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Placement Status</p>
-            <StatusBadge status={student.placement_status} />
-          </div>
-          
-          <div className="bg-gray-50 p-3 rounded-xl border border-gray-100 flex items-center justify-between">
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Approval Status</p>
-            <span className="font-bold capitalize">{student.approval_status || 'Pending'}</span>
-          </div>
+        {/* Content */}
+        <div className="p-6 overflow-y-auto max-h-[60vh]">
+          {activeTab === 'Overview' && renderOverview()}
+          {activeTab === 'Academics' && renderAcademics()}
+          {activeTab === 'Career' && renderCareer()}
+          {activeTab === 'Family & Address' && renderFamily()}
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 border-t border-gray-100 bg-gray-50/50">
-          <button onClick={onClose} className="w-full py-2 text-xs font-semibold text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 rounded-xl transition-colors">
+        <div className="px-6 py-3.5 border-t border-gray-100 bg-gray-50/50 flex justify-end">
+          <button onClick={onClose} className="py-2 px-6 text-xs font-semibold text-gray-600 bg-white border border-gray-200 hover:bg-gray-50 rounded-xl transition-colors">
             Close Details
           </button>
         </div>
@@ -86,7 +462,7 @@ const ViewStudentModal = ({ student, onClose }) => {
 
 const StudentLists = () => {
   const [view, setView] = useState('list');
-  const [filterPending, setFilterPending] = useState(false);
+  const [filterStatus, setFilterStatus] = useState('all');
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -155,8 +531,12 @@ const StudentLists = () => {
   if (view === 'bulk') return <BulkUpload onBack={() => { setView('list'); fetchStudents(); }} />;
 
   let filtered = students;
-  if (filterPending) {
+  if (filterStatus === 'pending') {
     filtered = filtered.filter(s => s.approval_status === 'pending');
+  } else if (filterStatus === 'approved') {
+    filtered = filtered.filter(s => s.approval_status === 'approved');
+  } else if (filterStatus === 'rejected') {
+    filtered = filtered.filter(s => s.approval_status === 'rejected');
   }
 
   filtered = filtered.filter(s => {
@@ -180,11 +560,16 @@ const StudentLists = () => {
           <p className="text-sm text-gray-400 mt-1">Manage institutional records and monitor placement status.</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setFilterPending(!filterPending)}
-            className={`inline-flex items-center gap-2 border text-sm font-semibold px-4 py-2.5 rounded-xl transition-all shadow-sm ${filterPending ? 'bg-amber-100 border-amber-200 text-amber-700' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'}`}>
-            {filterPending ? <CheckCircle2 size={14} /> : <Loader2 size={14} className="animate-spin text-amber-500" />} 
-            {filterPending ? 'Show All' : 'Pending Approvals'}
-          </button>
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value)}
+            className="bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 text-sm font-semibold px-4 py-2.5 rounded-xl transition-all shadow-sm cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+          >
+            <option value="all">All Students</option>
+            <option value="pending">Pending Approvals</option>
+            <option value="approved">Approved Students</option>
+            <option value="rejected">Rejected Students</option>
+          </select>
           <button onClick={() => setView('bulk')}
             className="inline-flex items-center gap-2 bg-white border border-gray-200 text-gray-600 hover:bg-gray-50 text-sm font-semibold px-4 py-2.5 rounded-xl transition-all shadow-sm">
             <Upload size={14} /> Import CSV

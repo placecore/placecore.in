@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Briefcase, Calendar, GraduationCap, Link, Loader2, ExternalLink, Filter } from 'lucide-react';
-import { getDrives } from '../../services/studentService';
- 
+import { Search, Briefcase, Calendar, GraduationCap, Link, Loader2, ExternalLink, Filter, CheckCircle } from 'lucide-react';
+import { getDrives, getMyApplications, applyToDrive } from '../../services/studentService';
+
 const fmt = (d) => {
   if (!d) return '—';
   try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); }
   catch { return d; }
 };
- 
+
 const StatusBadge = ({ status }) => {
   const map = {
     Open:   'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -20,39 +20,56 @@ const StatusBadge = ({ status }) => {
     </span>
   );
 };
- 
+
 const ActiveDrives = () => {
-  const [drives,  setDrives]  = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error,   setError]   = useState('');
-  const [search,  setSearch]  = useState('');
-  const [selected, setSelected] = useState(null);
- 
+  const [drives,     setDrives]     = useState([]);
+  const [appliedIds, setAppliedIds] = useState(new Set());
+  const [loading,    setLoading]    = useState(true);
+  const [error,      setError]      = useState('');
+  const [search,     setSearch]     = useState('');
+  const [selected,   setSelected]   = useState(null);
+
   let user = {};
   try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch { user = {}; }
- 
+
   useEffect(() => {
-    getDrives()
-      .then(res => setDrives(Array.isArray(res) ? res : res?.drives ?? []))
-      .catch(() => setError('Failed to load drives.'))
-      .finally(() => setLoading(false));
+    Promise.all([
+      getDrives().catch(() => []),
+      getMyApplications().catch(() => ({ applications: [] }))
+    ])
+    .then(([drivesRes, appsRes]) => {
+      const dList = Array.isArray(drivesRes) ? drivesRes : (drivesRes?.drives ?? []);
+      setDrives(dList);
+
+      const aList = Array.isArray(appsRes) ? appsRes : (appsRes?.applications ?? []);
+      const ids = new Set(aList.map(a => a.drive_id || a.placement_drives?.id).filter(Boolean));
+      setAppliedIds(ids);
+    })
+    .catch(() => setError('Failed to load drives.'))
+    .finally(() => setLoading(false));
   }, []);
- 
+
   const filtered = drives.filter(d =>
     (d.company_name || d.company || '').toLowerCase().includes(search.toLowerCase()) ||
     (d.job_role || d.role || '').toLowerCase().includes(search.toLowerCase())
   );
- 
+
   const isEligible = (drive) => {
     if (!drive.min_cgpa) return true;
     const cgpa = parseFloat(user.cgpa || 0);
     return cgpa >= parseFloat(drive.min_cgpa);
   };
- 
+
   if (selected) return (
-    <DriveDetail drive={selected} onBack={() => setSelected(null)} user={user} />
+    <DriveDetail
+      drive={selected}
+      onBack={() => setSelected(null)}
+      user={user}
+      isAlreadyApplied={appliedIds.has(selected.id)}
+      onApplied={() => setAppliedIds(prev => new Set(prev).add(selected.id))}
+    />
   );
- 
+
   return (
     <div className="space-y-6 pb-10">
       <div>
@@ -60,7 +77,7 @@ const ActiveDrives = () => {
         <h2 className="text-2xl font-bold text-gray-900 tracking-tight">Browse Drives</h2>
         <p className="text-sm text-gray-400 mt-1">Explore all available placement opportunities.</p>
       </div>
- 
+
       {/* Search */}
       <div className="bg-white rounded-2xl border border-gray-100 p-4 flex items-center gap-3">
         <div className="relative flex-1">
@@ -74,9 +91,9 @@ const ActiveDrives = () => {
           <span>{filtered.length} drives</span>
         </div>
       </div>
- 
+
       {error && <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">{error}</div>}
- 
+
       {loading ? (
         <div className="flex justify-center py-20"><Loader2 size={20} className="animate-spin text-gray-300" /></div>
       ) : filtered.length === 0 ? (
@@ -88,6 +105,9 @@ const ActiveDrives = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {filtered.map(drive => {
             const eligible = isEligible(drive);
+            const isExternal = Boolean(drive.registration_link && drive.registration_link.trim().length > 0);
+            const isApplied = appliedIds.has(drive.id);
+
             return (
               <div key={drive.id}
                 onClick={() => setSelected(drive)}
@@ -98,7 +118,7 @@ const ActiveDrives = () => {
                   </div>
                 )}
                 <div className="absolute top-4 right-4"><StatusBadge status={drive.status || 'Open'} /></div>
- 
+
                 <div className="flex items-center gap-3 mb-4 pr-20">
                   <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-violet-400 to-violet-600 text-white text-base font-bold flex items-center justify-center flex-shrink-0">
                     {(drive.company_name || drive.company || '?').charAt(0).toUpperCase()}
@@ -110,8 +130,20 @@ const ActiveDrives = () => {
                     <p className="text-xs text-gray-400 truncate">{drive.job_role || drive.role}</p>
                   </div>
                 </div>
- 
+
                 <div className="space-y-2 border-t border-gray-50 pt-4">
+                  <div className="flex items-center text-xs text-gray-500 justify-between">
+                    <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest">Type</span>
+                    {isExternal ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-violet-700 bg-violet-50 border border-violet-200 px-2 py-0.5 rounded-md">
+                        <ExternalLink size={10} /> Company Portal
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md">
+                        Internal Form
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center text-xs text-gray-500 gap-2">
                     <GraduationCap size={13} className="text-gray-300 flex-shrink-0" />
                     <span className="font-semibold text-gray-800">Min CGPA: {drive.min_cgpa ?? '—'}</span>
@@ -121,19 +153,20 @@ const ActiveDrives = () => {
                     <span>Deadline: {fmt(drive.registration_deadline)}</span>
                   </div>
                 </div>
- 
+
                 <div className="mt-4 flex gap-2">
-                  <button
-                    onClick={e => { e.stopPropagation(); setSelected(drive); }}
-                    className="flex-1 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition-all">
-                    View Details
-                  </button>
-                  {drive.registration_link && (
-                    <a href={drive.registration_link} target="_blank" rel="noreferrer"
-                      onClick={e => e.stopPropagation()}
-                      className="p-2 rounded-xl border border-gray-200 text-gray-400 hover:text-violet-600 hover:border-violet-200 transition-all">
-                      <ExternalLink size={14} />
-                    </a>
+                  {isApplied ? (
+                    <button
+                      onClick={e => { e.stopPropagation(); setSelected(drive); }}
+                      className="w-full py-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-all">
+                      <CheckCircle size={14} /> Applied
+                    </button>
+                  ) : (
+                    <button
+                      onClick={e => { e.stopPropagation(); setSelected(drive); }}
+                      className="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition-all">
+                      View Details &amp; Apply
+                    </button>
                   )}
                 </div>
               </div>
@@ -144,19 +177,43 @@ const ActiveDrives = () => {
     </div>
   );
 };
- 
+
 // Drive Detail View
-const DriveDetail = ({ drive, onBack, user }) => {
+const DriveDetail = ({ drive, onBack, user, isAlreadyApplied, onApplied }) => {
+  const [applying, setApplying] = useState(false);
+  const [applied,  setApplied]  = useState(isAlreadyApplied);
+  const isExternal = Boolean(drive.registration_link && drive.registration_link.trim().length > 0);
+
   const arr = (v) => { if (!v) return []; if (Array.isArray(v)) return v; return [v]; };
   const fmt2 = (d) => { if (!d) return '—'; try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); } catch { return d; } };
- 
+
+  const handleApply = async () => {
+    try {
+      setApplying(true);
+      const res = await applyToDrive(drive.id);
+      setApplied(true);
+      if (onApplied) onApplied();
+
+      if (res?.is_external && res?.external_url) {
+        window.open(res.external_url, '_blank');
+        alert(`Application initiated! Please complete registration on the ${drive.company_name || 'company'} portal.`);
+      } else {
+        alert(res?.message || 'Successfully applied!');
+      }
+    } catch (err) {
+      alert(err?.response?.data?.message || err?.message || 'Application failed.');
+    } finally {
+      setApplying(false);
+    }
+  };
+
   return (
     <div className="space-y-5 pb-10">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 flex-wrap">
         <button onClick={onBack} className="p-2 rounded-xl text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
         </button>
-        <div className="flex items-center gap-3 flex-1">
+        <div className="flex items-center gap-3 flex-1 min-w-[200px]">
           <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-violet-400 to-violet-600 text-white font-bold text-base flex items-center justify-center">
             {(drive.company_name || drive.company || '?').charAt(0).toUpperCase()}
           </div>
@@ -166,18 +223,37 @@ const DriveDetail = ({ drive, onBack, user }) => {
             <p className="text-sm text-gray-400">{drive.job_role || drive.role}</p>
           </div>
         </div>
-        {drive.registration_link && (
-          <a href={drive.registration_link} target="_blank" rel="noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-600 border border-violet-200 bg-violet-50 px-3 py-2 rounded-xl hover:bg-violet-100 transition-colors">
-            <ExternalLink size={13} /> Apply Now
-          </a>
+
+        {applied ? (
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 border border-emerald-200 bg-emerald-50 px-4 py-2.5 rounded-xl">
+            <CheckCircle size={15} /> Applied
+          </div>
+        ) : (
+          <button
+            onClick={handleApply}
+            disabled={applying}
+            className="inline-flex items-center gap-2 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-700 disabled:opacity-50 px-5 py-2.5 rounded-xl transition-all shadow-sm shadow-violet-200"
+          >
+            {applying ? (
+              <Loader2 size={15} className="animate-spin" />
+            ) : isExternal ? (
+              <>
+                <ExternalLink size={14} /> Apply on Company Portal
+              </>
+            ) : (
+              'Apply Now'
+            )}
+          </button>
         )}
       </div>
- 
+
       {/* Details Grid */}
       <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-50">
+        <div className="px-5 py-4 border-b border-gray-50 flex items-center justify-between">
           <h3 className="text-sm font-semibold text-gray-800">Job Details</h3>
+          <span className="text-xs text-gray-400 font-medium">
+            Registration: {isExternal ? 'External Company Portal' : 'Internal Registration Form'}
+          </span>
         </div>
         <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {[
@@ -208,5 +284,5 @@ const DriveDetail = ({ drive, onBack, user }) => {
     </div>
   );
 };
- 
+
 export default ActiveDrives;

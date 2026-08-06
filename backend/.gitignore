@@ -16,6 +16,7 @@ package-lock.json # Optional: Kuch log ise commit karte hain, kuch nahi. Agar te
 .temp
 supabase/functions/*/deno.lock 
 
+uploads
 # Build Outputs 
 dist/
 build/
@@ -36,3 +37,4 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+migrations

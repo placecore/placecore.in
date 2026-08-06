@@ -1,18 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { getTPOs, addTPO, deleteTPO, getColleges } from '../../services/adminService';
-import { Trash2, UserPlus, Mail, Building2, Search, Loader2, UserCog, X, ChevronLeft, ChevronRight, Eye, Phone, Calendar, ShieldCheck } from 'lucide-react';
+import { getTPOs, addTPO, deleteTPO, toggleTPOStatus, getColleges } from '../../services/adminService';
+import { Trash2, UserPlus, Mail, Building2, Search, Loader2, UserCog, X, ChevronLeft, ChevronRight, Eye, Phone, Calendar, ShieldCheck, Ban } from 'lucide-react';
 
 /* ── Badge ── */
 const Badge = ({ status }) => {
   const s = {
-    Active:  'bg-emerald-50 text-emerald-700 border border-emerald-200',
-    Invited: 'bg-amber-50 text-amber-700 border border-amber-200',
+    Active:   'bg-emerald-50 text-emerald-700 border border-emerald-200',
+    Invited:  'bg-amber-50 text-amber-700 border border-amber-200',
+    Inactive: 'bg-red-50 text-red-600 border border-red-200',
   };
-  const dot = { Active: 'bg-emerald-500 animate-pulse', Invited: 'bg-amber-500' };
-  const st = status || 'Invited';
+  const dot = { Active: 'bg-emerald-500 animate-pulse', Invited: 'bg-amber-500', Inactive: 'bg-red-500' };
+  const st = status || 'Active';
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold ${s[st] || s.Invited}`}>
-      <span className={`w-1.5 h-1.5 rounded-full ${dot[st] || 'bg-amber-500'}`} />
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold ${s[st] || s.Inactive}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${dot[st] || 'bg-red-500'}`} />
       {st}
     </span>
   );
@@ -134,12 +135,26 @@ const SATPOs = () => {
     }
   };
 
+  const handleToggleStatus = async (tpo) => {
+    const nextStatus = tpo.status === 'Inactive' ? 'Active' : 'Inactive';
+    try {
+      await toggleTPOStatus(tpo.id, nextStatus);
+      setTpos(prev => prev.map(t => t.id === tpo.id ? { ...t, status: nextStatus } : t));
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to update TPO status.');
+    }
+  };
+
   const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this TPO account?')) {
+    if (window.confirm('Are you sure you want to disable (deactivate) this TPO account?')) {
       try {
-        await deleteTPO(id);
-        setTpos(prev => prev.filter(tpo => tpo.id !== id));
-      } catch (error) { alert('Failed to delete TPO.'); }
+        const res = await deleteTPO(id);
+        setTpos(prev => prev.map(tpo => tpo.id === id ? { ...tpo, status: 'Inactive' } : tpo));
+        alert(res.message || 'TPO account disabled successfully.');
+      } catch (error) { 
+        console.error('Disable TPO Error:', error);
+        alert(error.response?.data?.message || 'Failed to disable TPO.'); 
+      }
     }
   };
 
@@ -249,15 +264,26 @@ const SATPOs = () => {
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => setSelectedTPO(tpo)}
-                            className="p-1.5 rounded-lg text-gray-300 hover:text-blue-500 hover:bg-blue-50 transition-colors"
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
                             title="View TPO Details"
                           >
                             <Eye size={15} />
                           </button>
                           <button
+                            onClick={() => handleToggleStatus(tpo)}
+                            className={`p-1.5 rounded-lg transition-colors ${
+                              tpo.status !== 'Inactive'
+                                ? 'text-amber-500 hover:text-amber-700 hover:bg-amber-50'
+                                : 'text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50'
+                            }`}
+                            title={tpo.status !== 'Inactive' ? 'Disable TPO' : 'Enable TPO'}
+                          >
+                            <Ban size={15} />
+                          </button>
+                          <button
                             onClick={() => handleDelete(tpo.id)}
-                            className="p-1.5 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors"
-                            title="Delete TPO"
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                            title="Deactivate TPO"
                           >
                             <Trash2 size={15} />
                           </button>

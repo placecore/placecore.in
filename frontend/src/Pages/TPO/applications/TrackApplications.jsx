@@ -10,14 +10,16 @@ import { getApplications, updateApplicationStatus } from '../../../services/tpoS
 const StatusBadge = ({ status }) => {
   const normalized = (status || '').toUpperCase();
   const map = {
-    APPLIED:     { label: 'Applied',     cls: 'bg-blue-50 text-blue-700 border-blue-200',        dot: 'bg-blue-500' },
-    SHORTLISTED: { label: 'Shortlisted', cls: 'bg-violet-50 text-violet-700 border-violet-200',  dot: 'bg-violet-500' },
-    INTERVIEWED: { label: 'Interview',   cls: 'bg-amber-50 text-amber-700 border-amber-200',    dot: 'bg-amber-500 animate-pulse' },
-    INTERVIEW:   { label: 'Interview',   cls: 'bg-amber-50 text-amber-700 border-amber-200',    dot: 'bg-amber-500 animate-pulse' },
-    SELECTED:    { label: 'Selected',    cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',dot: 'bg-emerald-500' },
-    REJECTED:    { label: 'Rejected',    cls: 'bg-red-50 text-red-700 border-red-200',          dot: 'bg-red-500' },
+    APPLIED:                         { label: 'Applied',                      cls: 'bg-blue-50 text-blue-700 border-blue-200',        dot: 'bg-blue-500' },
+    PENDING:                         { label: 'Applied',                      cls: 'bg-blue-50 text-blue-700 border-blue-200',        dot: 'bg-blue-500' },
+    'REDIRECTED TO COMPANY PORTAL': { label: 'Redirected to Company Portal', cls: 'bg-violet-50 text-violet-700 border-violet-200',  dot: 'bg-violet-500 animate-pulse' },
+    SHORTLISTED:                     { label: 'Shortlisted',                  cls: 'bg-purple-50 text-purple-700 border-purple-200',  dot: 'bg-purple-500' },
+    INTERVIEWED:                     { label: 'Interview',                    cls: 'bg-amber-50 text-amber-700 border-amber-200',    dot: 'bg-amber-500 animate-pulse' },
+    INTERVIEW:                       { label: 'Interview',                    cls: 'bg-amber-50 text-amber-700 border-amber-200',    dot: 'bg-amber-500 animate-pulse' },
+    SELECTED:                        { label: 'Selected',                     cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',dot: 'bg-emerald-500' },
+    REJECTED:                        { label: 'Rejected',                     cls: 'bg-red-50 text-red-700 border-red-200',          dot: 'bg-red-500' },
   };
-  const item = map[normalized] || map.APPLIED;
+  const item = map[normalized] || { label: status || 'Applied', cls: 'bg-gray-50 text-gray-700 border-gray-200', dot: 'bg-gray-500' };
   return (
     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold border uppercase tracking-wider ${item.cls}`}>
       <span className={`w-1.5 h-1.5 rounded-full ${item.dot}`} />
@@ -80,7 +82,7 @@ const DriveDetails = ({ drive, applications, onBack, onStatusChange }) => {
                     <td className="px-4 py-4 text-center"><StatusBadge status={a.status} /></td>
                     <td className="px-6 py-4 text-right">
                       <select
-                        value={(a.status || 'APPLIED').toUpperCase()}
+                        value={((a.status || 'APPLIED').toUpperCase() === 'PENDING' ? 'APPLIED' : (a.status || 'APPLIED').toUpperCase())}
                         onChange={e => onStatusChange(a.id, e.target.value)}
                         className="px-3 py-1.5 text-xs font-semibold bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-400/30 text-gray-700 transition-all cursor-pointer"
                       >
@@ -288,7 +290,7 @@ const TrackApplications = ({ selectedDrive, onClear }) => {
                           <Loader2 size={16} className="animate-spin text-teal-600 ml-auto" />
                         ) : (
                           <select
-                            value={(a.status || 'APPLIED').toUpperCase()}
+                            value={((a.status || 'APPLIED').toUpperCase() === 'PENDING' ? 'APPLIED' : (a.status || 'APPLIED').toUpperCase())}
                             onChange={e => handleStatusChange(a.id, e.target.value)}
                             className="px-3 py-1.5 text-xs font-semibold bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-400/30 text-gray-700 transition-all cursor-pointer"
                           >

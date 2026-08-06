@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Briefcase, FileText, CheckCircle, Clock, ArrowRight, Loader2, Bell, GraduationCap, Calendar } from 'lucide-react';
-import { getDrives, getMyApplications } from '../../services/studentService';
- 
+import { getDrives, getMyApplications, getStudentProfile } from '../../services/studentService';
+
 const fmt = (d) => {
   if (!d) return '—';
   try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); }
   catch { return d; }
 };
- 
+
 const StatusBadge = ({ status }) => {
   const map = {
     Applied:     'bg-blue-50 text-blue-700 border-blue-200',
@@ -24,24 +24,26 @@ const StatusBadge = ({ status }) => {
     </span>
   );
 };
- 
+
 const StudentDashboardHome = ({ setActiveTab: externalSetActiveTab }) => {
   const navigate = useNavigate();
   const setActiveTab = externalSetActiveTab || ((tab) => navigate(`/student/${tab}`));
-  let user = {};
-  try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch { user = {}; }
- 
+  const [userProfile, setUserProfile] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('user') || '{}'); } catch { return {}; }
+  });
+
   const [drives,       setDrives]       = useState([]);
   const [applications, setApplications] = useState([]);
   const [loading,      setLoading]      = useState(true);
- 
+
   useEffect(() => {
     const load = async () => {
       setLoading(true);
       try {
-        const [dRes, aRes] = await Promise.allSettled([
+        const [dRes, aRes, pRes] = await Promise.allSettled([
           getDrives(),
           getMyApplications(),
+          getStudentProfile(),
         ]);
         if (dRes.status === 'fulfilled') {
           const d = dRes.value;
@@ -50,6 +52,16 @@ const StudentDashboardHome = ({ setActiveTab: externalSetActiveTab }) => {
         if (aRes.status === 'fulfilled') {
           const a = aRes.value;
           setApplications(Array.isArray(a) ? a : a?.applications ?? []);
+        }
+        if (pRes.status === 'fulfilled') {
+          const p = pRes.value?.profile || pRes.value?.data || pRes.value || {};
+          if (p && typeof p === 'object' && Object.keys(p).length > 0) {
+            setUserProfile(prev => {
+              const updated = { ...prev, ...p };
+              try { localStorage.setItem('user', JSON.stringify(updated)); } catch (e) {}
+              return updated;
+            });
+          }
         }
       } finally {
         setLoading(false);
@@ -72,7 +84,7 @@ const StudentDashboardHome = ({ setActiveTab: externalSetActiveTab }) => {
         <div>
           <p className="text-[11px] font-bold text-violet-500 uppercase tracking-widest mb-1.5">Student</p>
           <h2 className="text-2xl font-bold text-gray-900 tracking-tight">
-            Welcome back, {user?.full_name?.split(' ')[0] || 'Student'} 👋
+            Welcome back, {userProfile?.full_name?.split(' ')[0] || 'Student'} 👋
           </h2>
           <p className="text-sm text-gray-400 mt-1">Here are the latest placement opportunities for you.</p>
         </div>
@@ -196,18 +208,18 @@ const StudentDashboardHome = ({ setActiveTab: externalSetActiveTab }) => {
           <div className="bg-white rounded-2xl border border-gray-100 p-5">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-violet-400 to-violet-600 text-white text-lg font-bold flex items-center justify-center">
-                {(user.full_name || user.email || 'S').charAt(0).toUpperCase()}
+                {(userProfile.full_name || userProfile.personal_email || userProfile.email || 'S').charAt(0).toUpperCase()}
               </div>
               <div>
-                <p className="text-sm font-bold text-gray-900">{user.full_name || 'Student'}</p>
-                <p className="text-xs text-gray-400">{user.email || ''}</p>
+                <p className="text-sm font-bold text-gray-900">{userProfile.full_name || 'Student'}</p>
+                <p className="text-xs text-gray-400">{userProfile.personal_email || userProfile.email || ''}</p>
               </div>
             </div>
             <div className="space-y-2.5">
               {[
-                { icon: GraduationCap, label: 'Branch',   value: user.branch || '—'           },
-                { icon: Calendar,     label: 'Batch',    value: user.graduation_year || '—'   },
-                { icon: FileText,     label: 'Enroll No',value: user.enrollment_number || '—' },
+                { icon: GraduationCap, label: 'Branch',   value: (userProfile.branch === 'Other' ? userProfile.branch_other : userProfile.branch) || userProfile.branch || '—' },
+                { icon: Calendar,     label: 'Batch',    value: userProfile.graduation_year || userProfile.passout_year || userProfile.eligible_batch || '—' },
+                { icon: FileText,     label: 'Enroll No',value: userProfile.enrollment_number || userProfile.enrollment_no || '—' },
               ].map(({ icon: Icon, label, value }) => (
                 <div key={label} className="flex items-center gap-2.5 text-xs">
                   <div className="w-7 h-7 bg-gray-50 rounded-lg flex items-center justify-center flex-shrink-0">
@@ -218,7 +230,7 @@ const StudentDashboardHome = ({ setActiveTab: externalSetActiveTab }) => {
                 </div>
               ))}
             </div>
-            <button onClick={() => setActiveTab('profile')}
+            <button onClick={() => navigate('/student/profile/edit')}
               className="w-full mt-4 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-gray-600 hover:bg-gray-50 transition-colors">
               Edit Profile
             </button>

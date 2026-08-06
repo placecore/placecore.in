@@ -2,6 +2,8 @@ import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LayoutDashboard, GraduationCap, Briefcase, FileSearch, Bell, User, LogOut, Zap, X } from 'lucide-react';
 
+import { getRoleBasePath } from '../../utils/slugUtils';
+
 const NAV_ITEMS = [
   { id: 'dashboard',    label: 'Dashboard',       icon: LayoutDashboard },
   { id: 'students',     label: 'Students',         icon: GraduationCap   },
@@ -13,6 +15,8 @@ const NAV_ITEMS = [
 
 const TPOSidebar = ({ activeTab, setActiveTab, isOpen, closeSidebar }) => {
   const navigate = useNavigate();
+  let user = {};
+  try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch { user = {}; }
 
   useEffect(() => {
     if (document.getElementById('pc-sora-font')) return;
@@ -24,7 +28,8 @@ const TPOSidebar = ({ activeTab, setActiveTab, isOpen, closeSidebar }) => {
   }, []);
 
   const handleNav = (id) => {
-    navigate(`/tpo/${id}`);
+    const basePath = getRoleBasePath('tpo', user);
+    navigate(`${basePath}/${id}`);
     closeSidebar?.();
   };
 
@@ -33,9 +38,6 @@ const TPOSidebar = ({ activeTab, setActiveTab, isOpen, closeSidebar }) => {
     localStorage.removeItem('user');
     navigate('/tpo/login', { replace: true });
   };
-
-  let user = {};
-  try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch { user = {}; }
 
   return (
     <>

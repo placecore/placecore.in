@@ -19,6 +19,8 @@ const app = express();
 // Middlewares
 app.use(cors()); //This fixes the Frontend connection error
 app.use(express.json());
+const path = require('path');
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 // Routes
 app.use("/api/auth", authRoutes);

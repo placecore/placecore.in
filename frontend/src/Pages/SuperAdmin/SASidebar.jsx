@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { usePermissions } from '../../context/PermissionsContext';
+import { getRoleBasePath } from '../../utils/slugUtils';
 
 const ALL_NAV_ITEMS = [
   { id: 'dashboard',       label: 'Dashboard',        icon: LayoutDashboard },
@@ -30,7 +31,8 @@ const SASidebar = ({ activeTab, isOpen, onClose }) => {
   }, []);
 
   const handleNav = (id) => {
-    navigate(`/superadmin/${id}`);
+    const basePath = getRoleBasePath(user?.role || 'super_admin', user);
+    navigate(`${basePath}/${id}`);
     onClose?.();
   };
 

@@ -67,6 +67,11 @@ export const addDrive = async (driveData) => {
   return res.data;
 };
 
+export const updateDrive = async (id, driveData) => {
+  const res = await tpoAPI.put(`/api/tpo/update-drive/${id}`, driveData);
+  return res.data;
+};
+
 export const deleteDrive = async (id) => {
   const res = await tpoAPI.delete(`/api/tpo/delete-drive/${id}`);
   return res.data;

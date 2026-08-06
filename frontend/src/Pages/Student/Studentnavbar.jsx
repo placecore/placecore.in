@@ -3,11 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { Menu, Bell, Search, ChevronRight, LogOut } from 'lucide-react';
  
 const PAGE_LABELS = {
-  dashboard:    'Dashboard',
-  drives:       'Browse Drives',
-  applications: 'My Applications',
-  notices:      'Notices',
-  profile:      'My Profile',
+  dashboard:      'Dashboard',
+  drives:         'Browse Drives',
+  applications:   'My Applications',
+  notices:        'Notices',
+  profile:        'My Profile',
+  'profile/edit': 'Edit Profile',
+  'edit-profile': 'Edit Profile',
 };
  
 const StudentNavbar = ({ activeTab, onMenuClick }) => {
@@ -38,7 +40,20 @@ const StudentNavbar = ({ activeTab, onMenuClick }) => {
         <nav className="flex items-center gap-1.5 text-sm min-w-0">
           <span className="text-gray-400 hidden md:inline">Student</span>
           <ChevronRight size={12} className="text-gray-300 hidden md:inline flex-shrink-0" />
-          <span className="font-semibold text-gray-800 truncate">{PAGE_LABELS[activeTab] || 'Dashboard'}</span>
+          {activeTab === 'profile/edit' || activeTab === 'edit-profile' ? (
+            <>
+              <button 
+                onClick={() => navigate('/student/profile')}
+                className="text-gray-500 hover:text-violet-600 font-medium transition-colors cursor-pointer"
+              >
+                Profile
+              </button>
+              <ChevronRight size={12} className="text-gray-300 flex-shrink-0" />
+              <span className="font-semibold text-gray-800 truncate">Edit Profile</span>
+            </>
+          ) : (
+            <span className="font-semibold text-gray-800 truncate">{PAGE_LABELS[activeTab] || 'Dashboard'}</span>
+          )}
         </nav>
       </div>
  

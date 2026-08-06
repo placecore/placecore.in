@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { usePermissions } from "../../context/PermissionsContext";
+import { getRoleBasePath } from "../../utils/slugUtils";
 
 // Standard styling for inputs
 const inputStyle = "w-full px-4 py-3 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 transition-all bg-gray-50 focus:bg-white";
@@ -62,7 +63,8 @@ const SALogin = () => {
             localStorage.setItem('user', JSON.stringify(result.user));
         }
         
-        navigate('/superadmin/dashboard', { replace: true });
+        const basePath = getRoleBasePath(result.user?.role || 'super_admin', result.user);
+        navigate(`${basePath}/dashboard`, { replace: true });
       } else {
         setError(result.message || "Login failed. Please check your credentials.");
       }

@@ -1,25 +1,40 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Save, Briefcase, DollarSign, FileText, Link, Loader2, Calendar } from 'lucide-react';
-import { addDrive } from '../../../services/tpoService';
+import { addDrive, updateDrive } from '../../../services/tpoService';
 
 const inputCls = "w-full px-4 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-400/30 focus:border-teal-400 focus:bg-white placeholder-gray-400 transition-all";
 const labelCls = "text-xs font-semibold text-gray-500 uppercase tracking-widest";
 
-const CreateDrive = ({ onBack }) => {
+const CreateDrive = ({ onBack, drive: initialDrive }) => {
+  const isEdit = Boolean(initialDrive && initialDrive.id);
+  const arrToStr = (val) => {
+    if (!val) return '';
+    if (Array.isArray(val)) return val.join(', ');
+    return String(val);
+  };
+  const dateToStr = (val) => {
+    if (!val) return '';
+    try {
+      return new Date(val).toISOString().split('T')[0];
+    } catch {
+      return val;
+    }
+  };
+
   const [formData, setFormData] = useState({
-    company_name:          '',
-    company_website:       '',
-    job_role:              '',
-    job_description:       '',
-    department:            '',
-    min_cgpa:              '',
-    registration_deadline: '',
-    drive_date:            '',
-    registration_link:     '',
-    work_locations:        '',
-    working_days:          '',
-    eligible_batch:        '',
-    eligible_courses:      '',
+    company_name:          initialDrive?.company_name || initialDrive?.company || '',
+    company_website:       initialDrive?.company_website || '',
+    job_role:              initialDrive?.job_role || initialDrive?.role || '',
+    job_description:       initialDrive?.job_description || '',
+    department:            initialDrive?.department || '',
+    min_cgpa:              initialDrive?.min_cgpa ?? '',
+    registration_deadline: dateToStr(initialDrive?.registration_deadline),
+    drive_date:            dateToStr(initialDrive?.drive_date),
+    registration_link:     initialDrive?.registration_link || '',
+    work_locations:        arrToStr(initialDrive?.work_locations),
+    working_days:          initialDrive?.working_days || '',
+    eligible_batch:        arrToStr(initialDrive?.eligible_batch),
+    eligible_courses:      arrToStr(initialDrive?.eligible_courses),
   });
   const [loading, setLoading] = useState(false);
   const [error,   setError]   = useState('');
@@ -30,16 +45,22 @@ const CreateDrive = ({ onBack }) => {
     e.preventDefault();
     setLoading(true); setError('');
     try {
-      await addDrive({
+      const payload = {
         ...formData,
         min_cgpa:         parseFloat(formData.min_cgpa) || 0,
-        eligible_batch:   formData.eligible_batch   ? [formData.eligible_batch]   : [],
-        eligible_courses: formData.eligible_courses ? [formData.eligible_courses] : [],
-        work_locations:   formData.work_locations   ? [formData.work_locations]   : [],
-      });
+        eligible_batch:   formData.eligible_batch   ? formData.eligible_batch.split(',').map(s => s.trim()).filter(Boolean)   : [],
+        eligible_courses: formData.eligible_courses ? formData.eligible_courses.split(',').map(s => s.trim()).filter(Boolean) : [],
+        work_locations:   formData.work_locations   ? formData.work_locations.split(',').map(s => s.trim()).filter(Boolean)   : [],
+      };
+
+      if (isEdit) {
+        await updateDrive(initialDrive.id, payload);
+      } else {
+        await addDrive(payload);
+      }
       onBack();
     } catch (err) {
-      setError(err?.response?.data?.message || 'Failed to post drive. Please try again.');
+      setError(err?.response?.data?.message || `Failed to ${isEdit ? 'update' : 'post'} drive. Please try again.`);
     } finally {
       setLoading(false);
     }
@@ -54,7 +75,7 @@ const CreateDrive = ({ onBack }) => {
         </button>
         <div>
           <p className="text-[11px] font-bold text-teal-500 uppercase tracking-widest mb-0.5">TPO · Drives</p>
-          <h2 className="text-2xl font-bold text-gray-900 tracking-tight">Post New Drive</h2>
+          <h2 className="text-2xl font-bold text-gray-900 tracking-tight">{isEdit ? 'Edit Drive' : 'Post New Drive'}</h2>
         </div>
       </div>
 
@@ -105,10 +126,13 @@ const CreateDrive = ({ onBack }) => {
               </div>
             </div>
             <div className="space-y-1.5 md:col-span-2">
-              <label className={labelCls}>Registration Link <span className="text-red-400">*</span></label>
+              <div className="flex items-center justify-between flex-wrap gap-1">
+                <label className={labelCls}>External Company Registration Link</label>
+                <span className="text-[11px] text-gray-400 font-medium">Optional — Leave blank to use Internal Registration Form</span>
+              </div>
               <div className="relative">
                 <Link size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input type="url" name="registration_link" required value={formData.registration_link} onChange={handleChange} placeholder="https://apply.google.com/jobs/..." className={`${inputCls} pl-9`} />
+                <input type="url" name="registration_link" value={formData.registration_link} onChange={handleChange} placeholder="https://careers.google.com/jobs/apply/... (Optional)" className={`${inputCls} pl-9`} />
               </div>
             </div>
             <div className="space-y-1.5 md:col-span-2">

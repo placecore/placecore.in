@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Calendar, GraduationCap, Briefcase, Trash2, Loader2, ExternalLink } from 'lucide-react';
+import { Plus, Search, Calendar, GraduationCap, Briefcase, Trash2, Loader2, ExternalLink, Edit2 } from 'lucide-react';
 import { getDrives, deleteDrive } from '../../../services/tpoService';
 import CreateDrive from './CreateDrive';
  
@@ -19,7 +19,7 @@ const StatusBadge = ({ status }) => {
     Closed:       'bg-red-50 text-red-600 border-red-200',
   };
   return (
-    <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${map[status] || map.Completed}`}>
+    <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${map[status] || map.Open}`}>
       {status}
     </span>
   );
@@ -29,13 +29,14 @@ const FILTERS = ['All', 'Open', 'Active', 'Interviewing', 'Completed'];
  
 const DriveList = ({ onViewApplications }) => {
   const navigate = useNavigate();
-  const [view,     setView]     = useState('list');
-  const [drives,   setDrives]   = useState([]);
-  const [loading,  setLoading]  = useState(true);
-  const [error,    setError]    = useState('');
-  const [deleting, setDeleting] = useState(null);
-  const [filter,   setFilter]   = useState('All');
-  const [search,   setSearch]   = useState('');
+  const [view,         setView]         = useState('list');
+  const [editingDrive, setEditingDrive] = useState(null);
+  const [drives,       setDrives]       = useState([]);
+  const [loading,      setLoading]      = useState(true);
+  const [error,        setError]        = useState('');
+  const [deleting,     setDeleting]     = useState(null);
+  const [filter,       setFilter]       = useState('All');
+  const [search,       setSearch]       = useState('');
  
   const fetchDrives = async () => {
     setLoading(true); setError('');
@@ -53,11 +54,11 @@ const DriveList = ({ onViewApplications }) => {
   useEffect(() => { fetchDrives(); }, []);
  
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this drive?')) return;
+    if (!window.confirm('Are you sure you want to delete this placement drive?')) return;
     setDeleting(id);
     try {
       await deleteDrive(id);
-      setDrives(d => d.filter(x => (x.id || x._id) !== id));
+      setDrives(prev => prev.filter(d => (d.id || d._id) !== id));
     } catch {
       alert('Failed to delete drive.');
     } finally {
@@ -65,7 +66,18 @@ const DriveList = ({ onViewApplications }) => {
     }
   };
  
-  if (view === 'create') return <CreateDrive onBack={() => { setView('list'); fetchDrives(); }} />;
+  if (view === 'create' || editingDrive) {
+    return (
+      <CreateDrive
+        drive={editingDrive}
+        onBack={() => {
+          setView('list');
+          setEditingDrive(null);
+          fetchDrives();
+        }}
+      />
+    );
+  }
  
   const filtered = drives
     .filter(d => {
@@ -140,7 +152,7 @@ const DriveList = ({ onViewApplications }) => {
             const role    = drive.job_role || drive.role || '—';
             const cgpa    = drive.min_cgpa ?? '—';
             const deadline = formatDate(drive.registration_deadline || drive.deadline);
-            const status  = drive.status || 'Open';
+            const status  = drive.calculated_status || drive.status || 'Open';
             const init    = company.charAt(0).toUpperCase();
             return (
               <div key={id} className="bg-white rounded-2xl border border-gray-100 p-5 hover:shadow-md transition-all duration-200 group relative">
@@ -159,6 +171,18 @@ const DriveList = ({ onViewApplications }) => {
                 </div>
  
                 <div className="space-y-2 border-t border-gray-50 pt-4">
+                  <div className="flex items-center text-xs text-gray-500 justify-between">
+                    <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest">Registration Method</span>
+                    {drive.registration_link ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-violet-700 bg-violet-50 border border-violet-200 px-2 py-0.5 rounded-md">
+                        <ExternalLink size={10} /> External Portal
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md">
+                        Internal Form
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center text-xs text-gray-500 gap-2">
                     <GraduationCap size={13} className="text-gray-300 flex-shrink-0" />
                     <span className="font-semibold text-gray-800">Min CGPA: {cgpa}</span>
@@ -168,10 +192,10 @@ const DriveList = ({ onViewApplications }) => {
                     <span>Deadline: {deadline}</span>
                   </div>
                   {drive.registration_link && (
-                    <div className="flex items-center text-xs gap-2">
+                    <div className="flex items-center text-xs gap-2 pt-1">
                       <ExternalLink size={13} className="text-gray-300 flex-shrink-0" />
                       <a href={drive.registration_link} target="_blank" rel="noreferrer"
-                        className="text-teal-600 hover:underline truncate">Apply Link</a>
+                        className="text-teal-600 hover:underline truncate font-medium">Company Portal Link</a>
                     </div>
                   )}
                 </div>
@@ -187,9 +211,17 @@ const DriveList = ({ onViewApplications }) => {
                     View Applications
                   </button>
                   <button
+                    onClick={() => setEditingDrive(drive)}
+                    className="p-2 rounded-xl border border-gray-200 text-gray-400 hover:text-teal-600 hover:bg-teal-50 hover:border-teal-200 transition-all"
+                    title="Edit Drive"
+                  >
+                    <Edit2 size={14} />
+                  </button>
+                  <button
                     onClick={() => handleDelete(id)}
                     disabled={deleting === id}
-                    className="p-2 rounded-xl border border-gray-200 text-gray-300 hover:text-red-500 hover:bg-red-50 hover:border-red-200 transition-all disabled:opacity-50"
+                    className="p-2 rounded-xl border border-gray-200 text-gray-400 hover:text-red-500 hover:bg-red-50 hover:border-red-200 transition-all disabled:opacity-50"
+                    title="Delete Drive"
                   >
                     {deleting === id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                   </button>

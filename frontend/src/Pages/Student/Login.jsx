@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { getRoleBasePath } from "../../utils/slugUtils";
  
 const inputStyle = "w-full px-4 py-3 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600 transition-all bg-gray-50 focus:bg-white";
  
@@ -51,7 +52,8 @@ const Login = () => {
  
       localStorage.setItem('token', result.token);
       localStorage.setItem('user', JSON.stringify(result.user));
-      navigate('/student/dashboard', { replace: true });
+      const basePath = getRoleBasePath('student', result.user);
+      navigate(`${basePath}/dashboard`, { replace: true });
  
     } catch (err) {
       setError('Server connection failed. Make sure the backend is running.');

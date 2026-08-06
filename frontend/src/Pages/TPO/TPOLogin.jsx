@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mail, Lock, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
+import { getRoleBasePath } from '../../utils/slugUtils';
 
 const TPOLogin = () => {
   const navigate = useNavigate();
@@ -37,7 +38,8 @@ const TPOLogin = () => {
       localStorage.setItem('token', result.token);
       localStorage.setItem('user', JSON.stringify(result.user));
 
-      navigate('/tpo/dashboard', { replace: true });
+      const basePath = getRoleBasePath('tpo', result.user);
+      navigate(`${basePath}/dashboard`, { replace: true });
 
     } catch (err) {
       setError('Server connection failed. Make sure the backend is running.');

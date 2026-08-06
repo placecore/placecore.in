@@ -124,8 +124,8 @@ const SAStudents = () => {
         getColleges().catch(() => []),
         getStudents().catch(() => [])
       ]);
-      setColleges(Array.isArray(colRes) ? colRes : []);
-      setStudents(Array.isArray(stuRes) ? stuRes : []);
+      setColleges(Array.isArray(colRes) ? colRes : (colRes?.colleges || colRes?.data || []));
+      setStudents(Array.isArray(stuRes) ? stuRes : (stuRes?.students || stuRes?.data || []));
     } catch (err) {
       console.error("Error loading students data:", err);
     } finally {

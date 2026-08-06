@@ -20,8 +20,9 @@ router.get('/get-tpos', checkModulePermission('tpos', 'view'), adminController.g
 // 2. Add New TPO (Requires 'create' permission for 'tpos' module)
 router.post('/add-tpo', checkModulePermission('tpos', 'create'), adminController.addTPO);
 
-// 3. Delete TPO (Requires 'delete' permission for 'tpos' module)
+// 3. Delete / Disable TPO (Requires 'delete' permission for 'tpos' module)
 router.delete('/delete-tpo/:id', checkModulePermission('tpos', 'delete'), adminController.deleteTPO);
+router.put('/tpos/:id/status', checkModulePermission('tpos', 'edit'), adminController.toggleTPOStatus);
 
 // ===== COLLEGE ROUTES =====
 
@@ -31,8 +32,9 @@ router.get('/get-college', checkModulePermission('colleges', 'view'), adminContr
 // 5. ADD A NEW COLLEGE (Requires 'create' permission for 'colleges' module)
 router.post('/add-college', checkModulePermission('colleges', 'create'), adminController.addCollege);
 
-// 6. DELETE A COLLEGE (Requires 'delete' permission for 'colleges' module)
+// 6. DELETE / DISABLE A COLLEGE (Requires 'delete' permission for 'colleges' module)
 router.delete('/delete-college/:id', checkModulePermission('colleges', 'delete'), adminController.deleteCollege);
+router.put('/colleges/:id/status', checkModulePermission('colleges', 'edit'), adminController.toggleCollegeStatus);
 
 // 7. GET DASHBOARD STATS (Aggregated Colleges, TPOs, Students)
 router.get('/dashboard-stats', checkModulePermission('colleges', 'view'), adminController.getDashboardStats);

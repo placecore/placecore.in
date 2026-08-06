@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import StudentLogin      from './Pages/Student/Login';
 import StudentDashboard, {
   StudentDashboardHome,
@@ -29,10 +29,12 @@ import TPODashboard, {
 } from './Pages/TPO/TPODashboard';
 import SetPassword       from './Auth/SetPassword';
 import ErrorBoundary     from './components/ErrorBoundary';
+import { getCollegeSlug } from './utils/slugUtils';
 
 // ── Protected Route ──────────────────────────────────────────────────────────
-const ProtectedRoute = ({ children, allowedRoles, redirectTo }) => {
+const ProtectedRoute = ({ children, allowedRoles, redirectTo, section }) => {
   const token = localStorage.getItem('token');
+  const location = useLocation();
   let user = {};
   try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch { user = {}; }
 
@@ -41,9 +43,62 @@ const ProtectedRoute = ({ children, allowedRoles, redirectTo }) => {
     return <Navigate to={redirectTo} replace />;
   }
 
+  // Auto-prefix URL with college slug if user belongs to a college and current URL does not have it yet
+  const collegeSlug = getCollegeSlug(user);
+  if (collegeSlug && section) {
+    const hasSlugInPath = location.pathname.startsWith(`/${collegeSlug}/`);
+    if (!hasSlugInPath && location.pathname.startsWith(`/${section}`)) {
+      const remainder = location.pathname.replace(new RegExp(`^/${section}`), '');
+      const newPath = `/${collegeSlug}/${section}${remainder}`;
+      return <Navigate to={newPath} replace />;
+    }
+  }
+
   return children;
 };
- 
+
+const RenderStudentRoutes = () => (
+  <Routes>
+    <Route index element={<Navigate to="dashboard" replace />} />
+    <Route path="dashboard" element={<StudentDashboardHome />} />
+    <Route path="drives" element={<ActiveDrives />} />
+    <Route path="applications" element={<MyApplications />} />
+    <Route path="notices" element={<StudentNotices />} />
+    <Route path="profile" element={<StudentProfile mode="view" />} />
+    <Route path="profile/edit" element={<StudentProfile mode="edit" />} />
+    <Route path="edit-profile" element={<Navigate to="../profile/edit" replace />} />
+    <Route path="*" element={<Navigate to="dashboard" replace />} />
+  </Routes>
+);
+
+const RenderTPORoutes = () => (
+  <Routes>
+    <Route index element={<Navigate to="dashboard" replace />} />
+    <Route path="dashboard" element={<TPODashboardHome />} />
+    <Route path="students" element={<StudentLists />} />
+    <Route path="drives" element={<DriveList />} />
+    <Route path="applications" element={<TrackApplications />} />
+    <Route path="notices" element={<TPONotices />} />
+    <Route path="profile" element={<TPOProfile />} />
+    <Route path="reports" element={<Reports />} />
+    <Route path="*" element={<Navigate to="dashboard" replace />} />
+  </Routes>
+);
+
+const RenderSuperAdminRoutes = () => (
+  <Routes>
+    <Route index element={<Navigate to="dashboard" replace />} />
+    <Route path="dashboard" element={<ModuleGuard module="dashboard"><SADashboard /></ModuleGuard>} />
+    <Route path="colleges" element={<ModuleGuard module="colleges"><SAColleges /></ModuleGuard>} />
+    <Route path="tpos" element={<ModuleGuard module="tpos"><SATPOs /></ModuleGuard>} />
+    <Route path="drives" element={<ModuleGuard module="drives"><SADrives /></ModuleGuard>} />
+    <Route path="students" element={<ModuleGuard module="students"><SAStudents /></ModuleGuard>} />
+    <Route path="system" element={<ModuleGuard module="system"><SASystem /></ModuleGuard>} />
+    <Route path="admin_hierarchy" element={<ModuleGuard module="admin_hierarchy"><SAAdminHierarchy /></ModuleGuard>} />
+    <Route path="*" element={<Navigate to="dashboard" replace />} />
+  </Routes>
+);
+
 function App() {
   const navigate = useNavigate();
 
@@ -69,58 +124,45 @@ function App() {
         <Route path="/superadmin/login" element={<SALogin />} />
         <Route path="/tpo/login" element={<TPOLogin />} />
         <Route path="/set-password" element={<SetPassword />} />
-   
-        {/* Protected: Super Admin / Admin Hierarchy Nested Routes */}
-        <Route path="/superadmin" element={
-          <ProtectedRoute allowedRoles={['super_admin', 'college_admin', 'sub_admin']} redirectTo="/superadmin/login">
-            <SuperAdmin />
-          </ProtectedRoute>
-        }>
-          <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<ModuleGuard module="dashboard"><SADashboard /></ModuleGuard>} />
-          <Route path="colleges" element={<ModuleGuard module="colleges"><SAColleges /></ModuleGuard>} />
-          <Route path="tpos" element={<ModuleGuard module="tpos"><SATPOs /></ModuleGuard>} />
-          <Route path="drives" element={<ModuleGuard module="drives"><SADrives /></ModuleGuard>} />
-          <Route path="students" element={<ModuleGuard module="students"><SAStudents /></ModuleGuard>} />
-          <Route path="system" element={<ModuleGuard module="system"><SASystem /></ModuleGuard>} />
-          <Route path="admin_hierarchy" element={<ModuleGuard module="admin_hierarchy"><SAAdminHierarchy /></ModuleGuard>} />
-          <Route path="*" element={<Navigate to="dashboard" replace />} />
-        </Route>
 
         {/* Alias routes */}
         <Route path="/college-admin/*" element={<Navigate to="/superadmin/dashboard" replace />} />
    
-        {/* Protected: TPO Nested Routes */}
-        <Route path="/tpo" element={
-          <ProtectedRoute allowedRoles={['tpo']} redirectTo="/tpo/login">
-            <TPODashboard />
+        {/* Protected: Super Admin / Admin Hierarchy Nested Routes */}
+        <Route path="/superadmin/*" element={
+          <ProtectedRoute allowedRoles={['super_admin', 'college_admin', 'sub_admin']} redirectTo="/superadmin/login" section="superadmin">
+            <SuperAdmin><RenderSuperAdminRoutes /></SuperAdmin>
           </ProtectedRoute>
-        }>
-          <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<TPODashboardHome />} />
-          <Route path="students" element={<StudentLists />} />
-          <Route path="drives" element={<DriveList />} />
-          <Route path="applications" element={<TrackApplications />} />
-          <Route path="notices" element={<TPONotices />} />
-          <Route path="profile" element={<TPOProfile />} />
-          <Route path="reports" element={<Reports />} />
-          <Route path="*" element={<Navigate to="dashboard" replace />} />
-        </Route>
+        } />
+        <Route path="/:collegeSlug/superadmin/*" element={
+          <ProtectedRoute allowedRoles={['super_admin', 'college_admin', 'sub_admin']} redirectTo="/superadmin/login" section="superadmin">
+            <SuperAdmin><RenderSuperAdminRoutes /></SuperAdmin>
+          </ProtectedRoute>
+        } />
+   
+        {/* Protected: TPO Nested Routes */}
+        <Route path="/tpo/*" element={
+          <ProtectedRoute allowedRoles={['tpo']} redirectTo="/tpo/login" section="tpo">
+            <TPODashboard><RenderTPORoutes /></TPODashboard>
+          </ProtectedRoute>
+        } />
+        <Route path="/:collegeSlug/tpo/*" element={
+          <ProtectedRoute allowedRoles={['tpo']} redirectTo="/tpo/login" section="tpo">
+            <TPODashboard><RenderTPORoutes /></TPODashboard>
+          </ProtectedRoute>
+        } />
    
         {/* Protected: Student Nested Routes */}
-        <Route path="/student" element={
-          <ProtectedRoute allowedRoles={['student']} redirectTo="/login">
-            <StudentDashboard />
+        <Route path="/student/*" element={
+          <ProtectedRoute allowedRoles={['student']} redirectTo="/login" section="student">
+            <StudentDashboard><RenderStudentRoutes /></StudentDashboard>
           </ProtectedRoute>
-        }>
-          <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<StudentDashboardHome />} />
-          <Route path="drives" element={<ActiveDrives />} />
-          <Route path="applications" element={<MyApplications />} />
-          <Route path="notices" element={<StudentNotices />} />
-          <Route path="profile" element={<StudentProfile />} />
-          <Route path="*" element={<Navigate to="dashboard" replace />} />
-        </Route>
+        } />
+        <Route path="/:collegeSlug/student/*" element={
+          <ProtectedRoute allowedRoles={['student']} redirectTo="/login" section="student">
+            <StudentDashboard><RenderStudentRoutes /></StudentDashboard>
+          </ProtectedRoute>
+        } />
    
         {/* Fallback */}
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -128,5 +170,5 @@ function App() {
     </ErrorBoundary>
   );
 }
- 
+
 export default App;

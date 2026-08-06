@@ -26,7 +26,7 @@ exports.adminLogin = async (req, res) => {
     // 2. Fetch admin details from admins table (including role and permissions)
     const { data: adminData, error: adminError } = await supabase
       .from('admins')
-      .select('id, full_name, email, role, college_id, permissions, status')
+      .select('id, full_name, email, role, college_id, permissions, status, colleges(id, college_name, college_code)')
       .eq('id', authData.user.id)
       .single();
 
@@ -52,6 +52,9 @@ exports.adminLogin = async (req, res) => {
       .update({ last_login: new Date().toISOString() })
       .eq('id', adminData.id);
 
+    const collegeName = adminData.colleges?.college_name || '';
+    const collegeCode = adminData.colleges?.college_code || '';
+
     // 5. Create JWT token with role and permissions
     const token = jwt.sign(
       { 
@@ -59,6 +62,7 @@ exports.adminLogin = async (req, res) => {
         email: adminData.email, 
         role: adminData.role,
         college_id: adminData.college_id,
+        college_name: collegeName,
         permissions: adminData.permissions
       },
       process.env.JWT_SECRET,
@@ -75,6 +79,8 @@ exports.adminLogin = async (req, res) => {
         email: adminData.email,
         role: adminData.role,
         college_id: adminData.college_id,
+        college_name: collegeName,
+        college_code: collegeCode,
         permissions: adminData.permissions
       }
     });

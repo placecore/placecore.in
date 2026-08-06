@@ -76,8 +76,8 @@ exports.addDrive = async (req, res) => {
         } = req.body;
 
         // 1. Enhanced Validation
-        if (!company_name || !job_role || !registration_deadline || !registration_link) {
-            return res.status(400).json({ message: "Essential drive details (Name, Role, Deadline, Link) are missing." });
+        if (!company_name || !job_role || !registration_deadline) {
+            return res.status(400).json({ message: "Essential drive details (Name, Role, Deadline) are missing." });
         }
 
         // Optional: Ensure the deadline isn't already in the past

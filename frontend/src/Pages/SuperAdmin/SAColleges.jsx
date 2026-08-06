@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { getColleges, addCollege, deleteCollege, getTPOs, getStudents } from '../../services/adminService';
+import { getColleges, addCollege, deleteCollege, toggleCollegeStatus, getTPOs, getStudents } from '../../services/adminService';
 import {
   Search, Plus, Building2, Globe, LayoutGrid, X,
   ChevronLeft, ChevronRight, Trash2, Loader2, AlertTriangle,
-  Eye, MapPin, Hash, UserCog
+  Eye, MapPin, Hash, UserCog, Ban
 } from 'lucide-react';
 
 /* ── Badge ── */
@@ -221,23 +221,35 @@ const SAColleges = () => {
         getTPOs().catch(() => []),
         getStudents().catch(() => [])
       ]);
-      setColleges(Array.isArray(colData) ? colData : []);
-      setTpos(Array.isArray(tpoData) ? tpoData : []);
-      setStudents(Array.isArray(studData) ? studData : []);
+      setColleges(Array.isArray(colData) ? colData : (colData?.colleges || colData?.data || []));
+      setTpos(Array.isArray(tpoData) ? tpoData : (tpoData?.tpos || tpoData?.data || []));
+      setStudents(Array.isArray(studData) ? studData : (studData?.students || studData?.data || []));
     } catch (error) { console.error(error); }
     finally { setLoading(false); }
+  };
+
+  const handleToggleStatus = async (col) => {
+    const currentStatus = col.status === 'Inactive' ? 'Inactive' : 'Active';
+    const nextStatus = currentStatus === 'Active' ? 'Inactive' : 'Active';
+    try {
+      await toggleCollegeStatus(col.id, nextStatus);
+      setColleges(prev => prev.map(c => c.id === col.id ? { ...c, status: nextStatus } : c));
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to update status.');
+    }
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
       setDeleteLoading(true);
-      await deleteCollege(deleteTarget.id);
-      setColleges(prev => prev.filter(c => c.id !== deleteTarget.id));
+      const res = await deleteCollege(deleteTarget.id);
+      setColleges(prev => prev.map(c => c.id === deleteTarget.id ? { ...c, status: 'Inactive' } : c));
       setDeleteTarget(null);
+      alert(res.message || 'College and associated accounts disabled successfully.');
     } catch (error) {
-      console.error(error);
-      alert('Failed to delete college.');
+      console.error('Disable College Error:', error);
+      alert(error.response?.data?.message || 'Failed to disable college.');
     } finally {
       setDeleteLoading(false);
     }
@@ -335,8 +347,8 @@ const SAColleges = () => {
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {currentItems.map((col, idx) => {
-                  const collegeTpoCount = tpos.filter(t => t.college_id === col.id).length;
-                  const collegeStudentCount = students.filter(s => s.college_id === col.id).length;
+                  const collegeTpoCount = tpos.filter(t => String(t.college_id || '') === String(col.id || '') || String(t.colleges?.id || '') === String(col.id || '')).length;
+                  const collegeStudentCount = students.filter(s => String(s.college_id || '') === String(col.id || '') || String(s.colleges?.id || '') === String(col.id || '')).length;
                   const colStatus = col.status === 'Inactive' ? 'Inactive' : 'Active';
                   return (
                     <tr key={col.id || idx} className="hover:bg-gray-50/60 transition-colors group">
@@ -375,15 +387,26 @@ const SAColleges = () => {
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             onClick={() => setViewTarget(col)}
-                            className="p-1.5 rounded-lg text-gray-300 hover:text-blue-500 hover:bg-blue-50 transition-colors"
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition-colors"
                             title="View details"
                           >
                             <Eye size={15} />
                           </button>
                           <button
+                            onClick={() => handleToggleStatus(col)}
+                            className={`p-1.5 rounded-lg transition-colors ${
+                              colStatus === 'Active' 
+                                ? 'text-amber-500 hover:text-amber-700 hover:bg-amber-50' 
+                                : 'text-emerald-500 hover:text-emerald-700 hover:bg-emerald-50'
+                            }`}
+                            title={colStatus === 'Active' ? 'Disable College' : 'Enable College'}
+                          >
+                            <Ban size={15} />
+                          </button>
+                          <button
                             onClick={() => setDeleteTarget(col)}
-                            className="p-1.5 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors"
-                            title="Delete college"
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                            title="Deactivate college"
                           >
                             <Trash2 size={15} />
                           </button>

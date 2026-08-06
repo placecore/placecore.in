@@ -16,14 +16,14 @@ exports.tpoLogin = async (req, res) => {
         // 2. Fetch TPO data from 'tpos' table by ID or Email
         let { data: tpoRecord, error: tpoError } = await supabase
             .from('tpos')
-            .select(`id, college_id, status`)
+            .select(`id, college_id, status, colleges(id, college_name, college_code)`)
             .eq('id', data.user.id)
             .maybeSingle();
 
         if (!tpoRecord && email) {
             const { data: altRecord } = await supabase
                 .from('tpos')
-                .select(`id, college_id, status`)
+                .select(`id, college_id, status, colleges(id, college_name, college_code)`)
                 .eq('email', email)
                 .maybeSingle();
             tpoRecord = altRecord;
@@ -44,17 +44,28 @@ exports.tpoLogin = async (req, res) => {
             tpoRecord.status = 'Active';
         }
 
+        const collegeName = tpoRecord.colleges?.college_name || '';
+        const collegeCode = tpoRecord.colleges?.college_code || '';
+
         // 3. JWT Generate (Sirf tabhi jab status 'Active' ho)
         const token = jwt.sign(
-            { id: data.user.id, role: 'tpo', college_id: tpoRecord.college_id }, 
+            { id: data.user.id, role: 'tpo', college_id: tpoRecord.college_id, college_name: collegeName }, 
             process.env.JWT_SECRET,
             { expiresIn: '24h' }
         );
 
         return res.status(200).json({ 
             token, 
-            user: { id: data.user.id, email, role: 'tpo', college_id: tpoRecord.college_id },
+            user: { 
+                id: data.user.id, 
+                email, 
+                role: 'tpo', 
+                college_id: tpoRecord.college_id,
+                college_name: collegeName,
+                college_code: collegeCode
+            },
             college_id: tpoRecord.college_id,
+            college_name: collegeName,
             status: tpoRecord.status 
         });
 

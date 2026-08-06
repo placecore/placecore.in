@@ -49,6 +49,11 @@ export const deleteTPO = async (id) => {
   return response.data;
 };
 
+export const toggleTPOStatus = async (id, status) => {
+  const response = await adminAPI.put(`/tpos/${id}/status`, { status });
+  return response.data;
+};
+
 // --- COLLEGE SERVICES ---
 
 export const getColleges = async () => {
@@ -64,6 +69,11 @@ export const addCollege = async (collegeData) => {
 
 export const deleteCollege = async (id) => {
   const response = await adminAPI.delete(`/delete-college/${id}`);
+  return response.data;
+};
+
+export const toggleCollegeStatus = async (id, status) => {
+  const response = await adminAPI.put(`/colleges/${id}/status`, { status });
   return response.data;
 };
 

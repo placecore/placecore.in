@@ -11,8 +11,18 @@ const checkRole = (...allowedRoles) => {
             });
         }
 
+        const userRole = (req.user.role || '').toLowerCase();
+        const normalizedAllowed = allowedRoles.map(r => r.toLowerCase());
+
+        let hasRole = normalizedAllowed.includes(userRole);
+        if (!hasRole && (userRole === 'super_admin' || userRole === 'superadmin')) {
+            if (normalizedAllowed.includes('super_admin') || normalizedAllowed.includes('superadmin')) {
+                hasRole = true;
+            }
+        }
+
         // 2. Check if the user's role is in the list of allowed roles
-        if (!allowedRoles.includes(req.user.role)) {
+        if (!hasRole) {
             return res.status(403).json({
                 message: `Access Denied: Required role(s): [${allowedRoles.join(', ')}]`,
                 error: "Forbidden"
@@ -38,8 +48,10 @@ const checkModulePermission = (module, action) => {
             });
         }
 
+        const userRole = (req.user.role || '').toLowerCase();
+
         // 2. Super admins bypass all permission checks
-        if (req.user.role === 'super_admin') {
+        if (userRole === 'super_admin' || userRole === 'superadmin') {
             return next();
         }
 

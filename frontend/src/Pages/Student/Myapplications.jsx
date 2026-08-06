@@ -10,11 +10,12 @@ const fmt = (d) => {
  
 const StatusBadge = ({ status }) => {
   const map = {
-    Applied:     { cls: 'bg-blue-50 text-blue-700 border-blue-200',         dot: 'bg-blue-500'               },
-    Shortlisted: { cls: 'bg-violet-50 text-violet-700 border-violet-200',   dot: 'bg-violet-500'             },
-    Interview:   { cls: 'bg-amber-50 text-amber-700 border-amber-200',      dot: 'bg-amber-500 animate-pulse'},
-    Selected:    { cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',dot: 'bg-emerald-500'            },
-    Rejected:    { cls: 'bg-red-50 text-red-700 border-red-200',            dot: 'bg-red-500'                },
+    'Applied':                       { cls: 'bg-blue-50 text-blue-700 border-blue-200',         dot: 'bg-blue-500'               },
+    'Redirected to Company Portal': { cls: 'bg-violet-50 text-violet-700 border-violet-200',   dot: 'bg-violet-500 animate-pulse'},
+    'Shortlisted':                   { cls: 'bg-purple-50 text-purple-700 border-purple-200', dot: 'bg-purple-500'             },
+    'Interview':                     { cls: 'bg-amber-50 text-amber-700 border-amber-200',      dot: 'bg-amber-500 animate-pulse'},
+    'Selected':                      { cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',dot: 'bg-emerald-500'            },
+    'Rejected':                      { cls: 'bg-red-50 text-red-700 border-red-200',            dot: 'bg-red-500'                },
   };
   const { cls, dot } = map[status] || map.Applied;
   return (
@@ -141,7 +142,15 @@ const MyApplications = () => {
                     </td>
                     <td className="px-4 py-3.5 text-xs text-gray-500 hidden sm:table-cell">{a.job_role || a.role || '—'}</td>
                     <td className="px-4 py-3.5 text-xs text-gray-400 hidden md:table-cell">{fmt(a.applied_at || a.appliedOn)}</td>
-                    <td className="px-4 py-3.5"><StatusBadge status={a.status || 'Applied'} /></td>
+                    <td className="px-4 py-3.5">
+                      <StatusBadge 
+                        status={
+                          (a.placement_drives?.registration_link || a.drives?.registration_link) && (a.status === 'Applied' || a.status === 'Redirected to Company Portal')
+                            ? 'Redirected to Company Portal'
+                            : (a.status || 'Applied')
+                        } 
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
