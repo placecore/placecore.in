@@ -245,20 +245,50 @@ exports.updateProfile = async (req, res) => {
     }
 };
 
+const jdVersionConflict = {
+    code: 'JD_VERSION_CONFLICT',
+    message: "Drive requirements changed. Review them before applying."
+};
+
+const duplicateApplication = {
+    code: 'APPLICATION_ALREADY_EXISTS',
+    message: "You have already applied for this drive."
+};
+
+function validateProficiencies(keywords, proficiencies) {
+    if (!Array.isArray(proficiencies) || proficiencies.length !== keywords.length) return null;
+
+    const requiredKeywords = new Set(keywords);
+    const ratings = new Map();
+    for (const entry of proficiencies) {
+        const { keyword, rating } = entry || {};
+        if (!requiredKeywords.has(keyword) || ratings.has(keyword) ||
+            !Number.isInteger(rating) || rating < 1 || rating > 5) {
+            return null;
+        }
+        ratings.set(keyword, rating);
+    }
+
+    return keywords.map(keyword => ({ keyword, rating: ratings.get(keyword) }));
+}
+
 // 4. Register for drive
 exports.applyToDrive = async (req, res) => {
     try {
-        const drive_id = req.params.drive_id || req.body.drive_id;
-        const student_id = req.user.id;
-        const college_id = req.user.college_id;
+        const body = req.body || {};
+        const drive_id = req.params.drive_id || body.drive_id;
+        const { id: student_id, college_id } = req.user || {};
 
+        if (!student_id) return res.status(401).json({ message: "Student authentication is required." });
         if (!drive_id) return res.status(400).json({ message: "Drive ID is required." });
+        if (!college_id) return res.status(403).json({ message: "College ID is required to apply." });
 
         // 1. Check Deadline: Pehle drive ki details fetch karein
         const { data: drive, error: driveError } = await supabase
             .from('placement_drives')
             .select('*')
             .eq('id', drive_id)
+            .eq('college_id', college_id)
             .single();
 
         if (driveError || !drive) {
@@ -275,6 +305,42 @@ exports.applyToDrive = async (req, res) => {
             });
         }
 
+        if (drive.status?.toLowerCase() === 'closed') {
+            return res.status(400).json({ message: "Registration for this drive is closed." });
+        }
+
+        const minCgpa = Number(drive.min_cgpa) || 0;
+        if (minCgpa > 0) {
+            const { data: student, error: studentError } = await supabase
+                .from('students')
+                .select('cgpa')
+                .eq('id', student_id)
+                .eq('college_id', college_id)
+                .maybeSingle();
+
+            if (studentError) throw studentError;
+            if (!student) return res.status(403).json({ message: "Student profile not found for this college." });
+
+            if (!(Number(student.cgpa) >= minCgpa)) {
+                return res.status(403).json({ message: "You do not meet the minimum CGPA for this drive." });
+            }
+        }
+
+        if (!Number.isInteger(body.jd_version) || body.jd_version < 1) {
+            return res.status(400).json({ message: "A valid JD version is required." });
+        }
+        if (body.jd_version !== drive.jd_version) {
+            return res.status(409).json(jdVersionConflict);
+        }
+        if (body.jd_confirmed !== true) {
+            return res.status(400).json({ message: "Confirm that you reviewed the company information and job description before applying." });
+        }
+
+        const proficiencies = validateProficiencies(drive.jd_keywords, body.keyword_proficiencies);
+        if (!proficiencies) {
+            return res.status(400).json({ message: "Provide one integer rating from 1 to 5 for each required JD keyword." });
+        }
+
         // 2. Check Already Applied: Kya bache ne pehle apply kiya hai?
         const { data: existingApp, error: checkError } = await supabase
             .from('applications')
@@ -283,17 +349,22 @@ exports.applyToDrive = async (req, res) => {
             .eq('student_id', student_id)
             .maybeSingle();
 
+        if (checkError) throw checkError;
         if (existingApp) {
-            return res.status(400).json({ message: "You have already applied for this drive." });
+            return res.status(409).json(duplicateApplication);
         }
 
         // 3. Determine Registration Type and Insert Application
         const hasExternalLink = Boolean(drive.registration_link && drive.registration_link.trim().length > 0);
 
-        let insertObj = {
+        const insertObj = {
             drive_id,
             student_id,
-            college_id: college_id || drive.college_id,
+            college_id: drive.college_id,
+            keyword_proficiencies: proficiencies,
+            jd_confirmed: true,
+            jd_confirmed_at: new Date().toISOString(),
+            jd_version: drive.jd_version,
             status: 'APPLIED'
         };
 
@@ -318,6 +389,8 @@ exports.applyToDrive = async (req, res) => {
             insertError = retryRes.error;
         }
 
+        if (insertError?.code === 'JD001') return res.status(409).json(jdVersionConflict);
+        if (insertError?.code === '23505') return res.status(409).json(duplicateApplication);
         if (insertError) throw insertError;
 
         res.status(201).json({

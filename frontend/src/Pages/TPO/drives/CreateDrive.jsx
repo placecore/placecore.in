@@ -1,11 +1,52 @@
-import React, { useState } from 'react';
-import { ArrowLeft, Save, Briefcase, DollarSign, FileText, Link, Loader2, Calendar } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { ArrowLeft, Save, Briefcase, FileText, Link, Loader2, Calendar, Pencil, X } from 'lucide-react';
 import { addDrive, updateDrive } from '../../../services/tpoService';
 
 const inputCls = "w-full px-4 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-400/30 focus:border-teal-400 focus:bg-white placeholder-gray-400 transition-all";
 const labelCls = "text-xs font-semibold text-gray-500 uppercase tracking-widest";
 
-const CreateDrive = ({ onBack, drive: initialDrive }) => {
+const maxKeywords = 15;
+const maxKeywordLength = 80;
+const jdTemplateHeadings = ['Responsibilities', 'Required Skills', 'Preferred Skills', 'Commitments'];
+
+function missingJdHeadings(description) {
+  const headings = new Set(description.split(/\r?\n/)
+    .map(line => line.trim().replace(/^#+\s*/, '').replace(/:$/, '').trim().toLowerCase()));
+  return jdTemplateHeadings.filter(heading => !headings.has(heading.toLowerCase()));
+}
+
+function mergeKeywords(keywords, draft, editingKeyword) {
+  const entries = draft.split(',').map(keyword => keyword.trim()).filter(Boolean);
+  if (!entries.length) return { keywords };
+  if (entries.some(keyword => keyword.length > maxKeywordLength)) {
+    return { error: `Each keyword can be up to ${maxKeywordLength} characters.` };
+  }
+
+  const nextKeywords = [...keywords];
+  const editIndex = nextKeywords.indexOf(editingKeyword);
+  if (editIndex === -1) {
+    nextKeywords.push(...entries);
+  } else {
+    nextKeywords.splice(editIndex, 1, ...entries);
+  }
+
+  const seen = new Set();
+  const unique = nextKeywords.filter(keyword => {
+    const key = keyword.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  if (unique.length > maxKeywords) return { error: `Add up to ${maxKeywords} keywords.` };
+  return { keywords: unique };
+}
+
+const CreateDrive = ({ drive, onBack }) => (
+  <DriveForm key={drive?.id ?? 'new'} drive={drive} onBack={onBack} />
+);
+
+function DriveForm({ onBack, drive: initialDrive }) {
   const isEdit = Boolean(initialDrive && initialDrive.id);
   const arrToStr = (val) => {
     if (!val) return '';
@@ -24,8 +65,10 @@ const CreateDrive = ({ onBack, drive: initialDrive }) => {
   const [formData, setFormData] = useState({
     company_name:          initialDrive?.company_name || initialDrive?.company || '',
     company_website:       initialDrive?.company_website || '',
+    company_overview:      initialDrive?.company_overview || '',
     job_role:              initialDrive?.job_role || initialDrive?.role || '',
     job_description:       initialDrive?.job_description || '',
+    jd_keywords:           initialDrive?.jd_keywords ?? [],
     department:            initialDrive?.department || '',
     min_cgpa:              initialDrive?.min_cgpa ?? '',
     registration_deadline: dateToStr(initialDrive?.registration_deadline),
@@ -38,15 +81,72 @@ const CreateDrive = ({ onBack, drive: initialDrive }) => {
   });
   const [loading, setLoading] = useState(false);
   const [error,   setError]   = useState('');
+  const [keywordDraft, setKeywordDraft] = useState('');
+  const [editingKeyword, setEditingKeyword] = useState(null);
+  const [keywordError, setKeywordError] = useState('');
+  const keywordInput = useRef(null);
+  const jobDescriptionInput = useRef(null);
 
   const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
+  const addJdTemplate = () => {
+    setFormData(prev => ({
+      ...prev,
+      job_description: [
+        prev.job_description.trimEnd(),
+        ...missingJdHeadings(prev.job_description).map(heading => heading + ':\n'),
+      ].filter(Boolean).join('\n\n'),
+    }));
+    jobDescriptionInput.current?.focus();
+  };
+
+  const resetKeywordInput = () => {
+    setKeywordDraft('');
+    setEditingKeyword(null);
+    setKeywordError('');
+  };
+
+  const addKeywords = (draft) => {
+    const { keywords, error } = mergeKeywords(formData.jd_keywords, draft, editingKeyword);
+    if (error) {
+      setKeywordDraft(draft);
+      setKeywordError(error);
+      return;
+    }
+
+    setFormData(prev => ({ ...prev, jd_keywords: keywords }));
+    resetKeywordInput();
+  };
+
+  const editKeyword = (keyword) => {
+    setEditingKeyword(keyword);
+    setKeywordDraft(keyword);
+    setKeywordError('');
+    keywordInput.current?.focus();
+  };
+
+  const removeKeyword = (keyword) => {
+    setFormData(prev => ({ ...prev, jd_keywords: prev.jd_keywords.filter(item => item !== keyword) }));
+    if (editingKeyword === keyword) resetKeywordInput();
+    setKeywordError('');
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const { keywords, error: pendingKeywordError } = mergeKeywords(formData.jd_keywords, keywordDraft, editingKeyword);
+    if (pendingKeywordError) {
+      setKeywordError(pendingKeywordError);
+      keywordInput.current?.focus();
+      return;
+    }
+    setKeywordError('');
     setLoading(true); setError('');
     try {
       const payload = {
         ...formData,
+        company_overview: formData.company_overview.trim() || null,
+        jd_keywords:      keywords,
+        drive_date:       formData.drive_date || null,
         min_cgpa:         parseFloat(formData.min_cgpa) || 0,
         eligible_batch:   formData.eligible_batch   ? formData.eligible_batch.split(',').map(s => s.trim()).filter(Boolean)   : [],
         eligible_courses: formData.eligible_courses ? formData.eligible_courses.split(',').map(s => s.trim()).filter(Boolean) : [],
@@ -136,10 +236,76 @@ const CreateDrive = ({ onBack, drive: initialDrive }) => {
               </div>
             </div>
             <div className="space-y-1.5 md:col-span-2">
-              <label className={labelCls}>Job Description</label>
-              <textarea name="job_description" rows={3} value={formData.job_description} onChange={handleChange}
+              <label htmlFor="company-overview" className={labelCls}>Company Overview <span className="font-normal normal-case">(optional)</span></label>
+              <textarea id="company-overview" name="company_overview" rows={3} value={formData.company_overview} onChange={handleChange}
+                className={`${inputCls} resize-none`} />
+            </div>
+            <div className="space-y-1.5 md:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="job-description" className={labelCls}>Job Description</label>
+                <button type="button" onClick={addJdTemplate} disabled={!missingJdHeadings(formData.job_description).length}
+                  className="rounded-lg px-2 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50">
+                  Add JD Template Headings
+                </button>
+              </div>
+              <textarea ref={jobDescriptionInput} id="job-description" name="job_description" rows={5}
+                value={formData.job_description} onChange={handleChange}
                 placeholder="Key skills, interview rounds, responsibilities..."
                 className={`${inputCls} resize-none`} />
+            </div>
+            <div className="space-y-2 md:col-span-2">
+              <label htmlFor="jd-keyword" className={labelCls}>JD Keywords / Key Requirements</label>
+              <p id="jd-keyword-help" className="text-xs text-gray-500">
+                Add up to {maxKeywords} skills students can rate. Use Enter or a comma to add a skill, or paste a comma-separated list.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={keywordInput}
+                  id="jd-keyword"
+                  value={keywordDraft}
+                  aria-describedby={keywordError ? 'jd-keyword-help jd-keyword-error' : 'jd-keyword-help'}
+                  aria-invalid={Boolean(keywordError)}
+                  onChange={(e) => {
+                    const draft = e.target.value;
+                    if (draft.includes(',')) {
+                      addKeywords(draft);
+                    } else {
+                      setKeywordDraft(draft);
+                      setKeywordError('');
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== ',')) return;
+                    e.preventDefault();
+                    addKeywords(keywordDraft);
+                  }}
+                  className={`${inputCls} min-w-40 flex-1`}
+                />
+                <button type="button" onClick={() => addKeywords(keywordDraft)}
+                  disabled={!keywordDraft.trim()}
+                  className="px-4 py-2.5 text-sm font-semibold text-teal-700 bg-teal-50 border border-teal-100 rounded-xl hover:bg-teal-100 disabled:opacity-50">
+                  {editingKeyword ? 'Save keyword' : 'Add'}
+                </button>
+                {editingKeyword && (
+                  <button type="button" onClick={resetKeywordInput} className="px-2 py-2 text-sm font-medium text-gray-600 hover:text-gray-900">
+                    Cancel edit
+                  </button>
+                )}
+              </div>
+              {keywordError && <p id="jd-keyword-error" role="alert" className="text-xs text-red-600">{keywordError}</p>}
+              {formData.jd_keywords.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {formData.jd_keywords.map(keyword => (
+                    <li key={keyword} className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-lg bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-800">
+                      <span className="break-all">{keyword}</span>
+                      <button type="button" aria-label={`Edit ${keyword}`} onClick={() => editKeyword(keyword)}
+                        className="shrink-0 rounded-md p-1 hover:bg-teal-100"><Pencil size={12} /></button>
+                      <button type="button" aria-label={`Remove ${keyword}`} onClick={() => removeKeyword(keyword)}
+                        className="shrink-0 rounded-md p-1 hover:bg-teal-100"><X size={14} /></button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
         </div>
@@ -187,6 +353,6 @@ const CreateDrive = ({ onBack, drive: initialDrive }) => {
       </form>
     </div>
   );
-};
+}
 
 export default CreateDrive;

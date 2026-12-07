@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Search, Briefcase, Calendar, GraduationCap, Link, Loader2, ExternalLink, Filter, CheckCircle } from 'lucide-react';
 import { getDrives, getMyApplications, applyToDrive } from '../../services/studentService';
 
@@ -7,6 +7,70 @@ const fmt = (d) => {
   try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); }
   catch { return d; }
 };
+
+const proficiencyScale = [
+  { rating: 1, label: 'No practical experience' },
+  { rating: 2, label: 'Basic' },
+  { rating: 3, label: 'Intermediate' },
+  { rating: 4, label: 'Advanced' },
+  { rating: 5, label: 'Expert' },
+];
+
+const driveList = response => Array.isArray(response) ? response : (response?.drives ?? []);
+const asArray = value => Array.isArray(value) ? value : (value == null ? [] : [value]);
+
+function markJdKeywords(description, keywords) {
+  const firstMentions = new Map();
+  if (!description || !keywords?.length) return { text: description, firstMentions };
+
+  const byName = new Map(keywords.map(keyword => [keyword.toLowerCase(), keyword]));
+  const patterns = [...keywords].sort((a, b) => b.length - a.length)
+    .map(keyword => keyword.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&'));
+  const word = '[\\p{L}\\p{M}\\p{N}_]';
+  const matcher = new RegExp('(?<!' + word + ')(?:' + patterns.join('|') + ')(?!' + word + ')', 'giu');
+  const text = [];
+  let offset = 0;
+
+  for (const match of description.matchAll(matcher)) {
+    const keyword = byName.get(match[0].toLowerCase());
+    const id = `jd-mention-${match.index}`;
+    const isFirst = keyword !== undefined && !firstMentions.has(keyword);
+    if (isFirst) firstMentions.set(keyword, id);
+
+    text.push(description.slice(offset, match.index));
+    text.push(
+      <mark key={match.index} id={isFirst ? id : undefined} tabIndex={isFirst ? -1 : undefined}
+        className="scroll-m-5 rounded bg-violet-100 text-violet-900 focus:outline-2 focus:outline-offset-2 focus:outline-violet-600">
+        {match[0]}
+      </mark>
+    );
+    offset = match.index + match[0].length;
+  }
+
+  text.push(description.slice(offset));
+  return { text, firstMentions };
+}
+
+function httpUrl(value) {
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function applicationBlock(drive, user) {
+  if (drive.status?.toLowerCase() === 'closed' ||
+      (drive.registration_deadline && new Date(drive.registration_deadline) < new Date())) {
+    return 'Registration for this drive is closed.';
+  }
+  if (user.cgpa != null && Number(drive.min_cgpa) > Number(user.cgpa)) {
+    return 'You do not meet the minimum CGPA for this drive.';
+  }
+
+  return '';
+}
 
 const StatusBadge = ({ status }) => {
   const map = {
@@ -27,10 +91,10 @@ const ActiveDrives = () => {
   const [loading,    setLoading]    = useState(true);
   const [error,      setError]      = useState('');
   const [search,     setSearch]     = useState('');
-  const [selected,   setSelected]   = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
 
   let user = {};
-  try { user = JSON.parse(localStorage.getItem('user') || '{}'); } catch { user = {}; }
+  try { user = JSON.parse(localStorage.getItem('user') || '{}') || {}; } catch { user = {}; }
 
   useEffect(() => {
     Promise.all([
@@ -38,8 +102,7 @@ const ActiveDrives = () => {
       getMyApplications().catch(() => ({ applications: [] }))
     ])
     .then(([drivesRes, appsRes]) => {
-      const dList = Array.isArray(drivesRes) ? drivesRes : (drivesRes?.drives ?? []);
-      setDrives(dList);
+      setDrives(driveList(drivesRes));
 
       const aList = Array.isArray(appsRes) ? appsRes : (appsRes?.applications ?? []);
       const ids = new Set(aList.map(a => a.drive_id || a.placement_drives?.id).filter(Boolean));
@@ -54,19 +117,27 @@ const ActiveDrives = () => {
     (d.job_role || d.role || '').toLowerCase().includes(search.toLowerCase())
   );
 
-  const isEligible = (drive) => {
-    if (!drive.min_cgpa) return true;
-    const cgpa = parseFloat(user.cgpa || 0);
-    return cgpa >= parseFloat(drive.min_cgpa);
+  const refreshDrive = async (id) => {
+    const latestDrive = driveList(await getDrives()).find(drive => drive.id === id);
+    if (latestDrive) {
+      setDrives(current => current.map(drive => drive.id === id ? latestDrive : drive));
+    } else {
+      setDrives(current => current.filter(drive => drive.id !== id));
+      setSelectedId(current => current === id ? null : current);
+      setError('This drive is no longer available.');
+    }
   };
 
+  const selected = drives.find(drive => drive.id === selectedId);
   if (selected) return (
     <DriveDetail
+      key={selected.id}
       drive={selected}
-      onBack={() => setSelected(null)}
-      user={user}
+      onBack={() => setSelectedId(null)}
+      blockReason={applicationBlock(selected, user)}
       isAlreadyApplied={appliedIds.has(selected.id)}
       onApplied={() => setAppliedIds(prev => new Set(prev).add(selected.id))}
+      onRefresh={() => refreshDrive(selected.id)}
     />
   );
 
@@ -104,15 +175,15 @@ const ActiveDrives = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {filtered.map(drive => {
-            const eligible = isEligible(drive);
+            const belowCgpa = user.cgpa != null && Number(drive.min_cgpa) > Number(user.cgpa);
             const isExternal = Boolean(drive.registration_link && drive.registration_link.trim().length > 0);
             const isApplied = appliedIds.has(drive.id);
 
             return (
               <div key={drive.id}
-                onClick={() => setSelected(drive)}
+                onClick={() => setSelectedId(drive.id)}
                 className="bg-white rounded-2xl border border-gray-100 p-5 hover:shadow-md transition-all duration-200 group cursor-pointer relative">
-                {!eligible && (
+                {belowCgpa && (
                   <div className="absolute top-3 left-3 bg-red-50 text-red-500 text-[10px] font-semibold px-2 py-0.5 rounded-lg border border-red-100">
                     Below CGPA
                   </div>
@@ -157,13 +228,13 @@ const ActiveDrives = () => {
                 <div className="mt-4 flex gap-2">
                   {isApplied ? (
                     <button
-                      onClick={e => { e.stopPropagation(); setSelected(drive); }}
+                      onClick={e => { e.stopPropagation(); setSelectedId(drive.id); }}
                       className="w-full py-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-all">
-                      <CheckCircle size={14} /> Applied
+                      <CheckCircle size={14} /> {isExternal ? 'Application recorded' : 'Applied'}
                     </button>
                   ) : (
                     <button
-                      onClick={e => { e.stopPropagation(); setSelected(drive); }}
+                      onClick={e => { e.stopPropagation(); setSelectedId(drive.id); }}
                       className="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition-all">
                       View Details &amp; Apply
                     </button>
@@ -179,38 +250,85 @@ const ActiveDrives = () => {
 };
 
 // Drive Detail View
-const DriveDetail = ({ drive, onBack, user, isAlreadyApplied, onApplied }) => {
+const DriveDetail = ({ drive, onBack, blockReason, isAlreadyApplied, onApplied, onRefresh }) => {
   const [applying, setApplying] = useState(false);
-  const [applied,  setApplied]  = useState(isAlreadyApplied);
-  const isExternal = Boolean(drive.registration_link && drive.registration_link.trim().length > 0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [assessmentError, setAssessmentError] = useState('');
+  const [reviewNotice, setReviewNotice] = useState('');
+  const [ratings, setRatings] = useState(() => new Map());
+  const [jdConfirmed, setJdConfirmed] = useState(false);
+  const [confirmedPortalUrl, setConfirmedPortalUrl] = useState(null);
+  const reviewDialog = useRef(null);
 
-  const arr = (v) => { if (!v) return []; if (Array.isArray(v)) return v; return [v]; };
-  const fmt2 = (d) => { if (!d) return '—'; try { return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); } catch { return d; } };
+  const keywords = asArray(drive.jd_keywords);
+  const { text: highlightedJd, firstMentions } = useMemo(
+    () => markJdKeywords(drive.job_description, asArray(drive.jd_keywords)),
+    [drive.job_description, drive.jd_keywords]
+  );
+  const isExternal = Boolean(drive.registration_link?.trim());
+  const website = httpUrl(drive.company_website);
+  const portalUrl = isAlreadyApplied ? confirmedPortalUrl || httpUrl(drive.registration_link) : null;
+  const ratedCount = keywords.filter(keyword => ratings.has(keyword)).length;
+  const assessmentReady = ratedCount === keywords.length && jdConfirmed;
+  const blocked = blockReason || (!Number.isInteger(drive.jd_version) ? 'The assessment is unavailable for this drive.' : '');
+  const busy = applying || refreshing;
+  const canApply = assessmentReady && !isAlreadyApplied && !blocked && !needsRefresh && !busy;
+
+  const refreshRequirements = async () => {
+    setRefreshing(true);
+    setAssessmentError('');
+    try {
+      await onRefresh();
+      setNeedsRefresh(false);
+      setReviewNotice('The requirements changed. Review the updated job description and complete the assessment again.');
+    } catch {
+      setAssessmentError('Could not load the updated requirements. Refresh the requirements to continue.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const handleApply = async () => {
-    try {
-      setApplying(true);
-      const res = await applyToDrive(drive.id);
-      setApplied(true);
-      if (onApplied) onApplied();
+    if (!canApply || !reviewDialog.current?.open) return;
+    reviewDialog.current.close();
+    setApplying(true);
+    setAssessmentError('');
+    setReviewNotice('');
 
-      if (res?.is_external && res?.external_url) {
-        window.open(res.external_url, '_blank');
-        alert(`Application initiated! Please complete registration on the ${drive.company_name || 'company'} portal.`);
-      } else {
-        alert(res?.message || 'Successfully applied!');
-      }
+    try {
+      const res = await applyToDrive(drive.id, {
+        jd_version: drive.jd_version,
+        jd_confirmed: jdConfirmed,
+        keyword_proficiencies: keywords.map(keyword => ({ keyword, rating: ratings.get(keyword) })),
+      });
+      if (res?.success !== true) throw new Error(res?.message || 'Application failed.');
+      if (res.is_external) setConfirmedPortalUrl(httpUrl(res.external_url));
+      onApplied();
     } catch (err) {
-      alert(err?.response?.data?.message || err?.message || 'Application failed.');
+      if (err?.response?.data?.code === 'JD_VERSION_CONFLICT') {
+        setNeedsRefresh(true);
+        setRatings(new Map());
+        setJdConfirmed(false);
+        await refreshRequirements();
+      } else {
+        setAssessmentError(err?.response?.data?.message || err?.message || 'Application failed.');
+      }
     } finally {
       setApplying(false);
     }
   };
 
+  const jumpToKeyword = (keyword) => {
+    const mention = document.getElementById(firstMentions.get(keyword));
+    mention?.scrollIntoView({ block: 'center' });
+    mention?.focus({ preventScroll: true });
+  };
+
   return (
     <div className="space-y-5 pb-10">
       <div className="flex items-center gap-3 flex-wrap">
-        <button onClick={onBack} className="p-2 rounded-xl text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
+        <button type="button" aria-label="Back to drives" onClick={onBack} className="p-2 rounded-xl text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-colors">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="18" height="18"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
         </button>
         <div className="flex items-center gap-3 flex-1 min-w-[200px]">
@@ -224,26 +342,10 @@ const DriveDetail = ({ drive, onBack, user, isAlreadyApplied, onApplied }) => {
           </div>
         </div>
 
-        {applied ? (
-          <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 border border-emerald-200 bg-emerald-50 px-4 py-2.5 rounded-xl">
-            <CheckCircle size={15} /> Applied
+        {isAlreadyApplied && (
+          <div role="status" className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 border border-emerald-200 bg-emerald-50 px-4 py-2.5 rounded-xl">
+            <CheckCircle size={15} /> {isExternal ? 'Placecore application recorded' : 'Applied'}
           </div>
-        ) : (
-          <button
-            onClick={handleApply}
-            disabled={applying}
-            className="inline-flex items-center gap-2 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-700 disabled:opacity-50 px-5 py-2.5 rounded-xl transition-all shadow-sm shadow-violet-200"
-          >
-            {applying ? (
-              <Loader2 size={15} className="animate-spin" />
-            ) : isExternal ? (
-              <>
-                <ExternalLink size={14} /> Apply on Company Portal
-              </>
-            ) : (
-              'Apply Now'
-            )}
-          </button>
         )}
       </div>
 
@@ -261,12 +363,12 @@ const DriveDetail = ({ drive, onBack, user, isAlreadyApplied, onApplied }) => {
             { label: 'Role',         value: drive.job_role },
             { label: 'Department',   value: drive.department },
             { label: 'Min CGPA',     value: drive.min_cgpa },
-            { label: 'Eligible Batch', value: arr(drive.eligible_batch).join(', ') },
-            { label: 'Courses',      value: arr(drive.eligible_courses).join(', ') },
-            { label: 'Location',     value: arr(drive.work_locations).join(', ') },
+            { label: 'Eligible Batch', value: asArray(drive.eligible_batch).join(', ') },
+            { label: 'Courses',      value: asArray(drive.eligible_courses).join(', ') },
+            { label: 'Location',     value: asArray(drive.work_locations).join(', ') },
             { label: 'Working Days', value: drive.working_days },
-            { label: 'Deadline',     value: fmt2(drive.registration_deadline) },
-            { label: 'Drive Date',   value: fmt2(drive.drive_date) },
+            { label: 'Deadline',     value: fmt(drive.registration_deadline) },
+            { label: 'Drive Date',   value: fmt(drive.drive_date) },
           ].map(({ label, value }) => value ? (
             <div key={label} className="bg-gray-50 rounded-xl p-3 border border-gray-100">
               <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest mb-1">{label}</p>
@@ -274,13 +376,176 @@ const DriveDetail = ({ drive, onBack, user, isAlreadyApplied, onApplied }) => {
             </div>
           ) : null)}
         </div>
+        {(drive.company_overview || website) && (
+          <section className="px-5 pb-5 space-y-2">
+            <h3 className="text-sm font-semibold text-gray-800">About the Company</h3>
+            {drive.company_overview && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-700">{drive.company_overview}</p>}
+            {website && (
+              <a href={website} target="_blank" rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-violet-700 hover:underline">
+                <Link size={14} /> Company website
+              </a>
+            )}
+          </section>
+        )}
+        {keywords.length > 0 && (
+          <section className="px-5 pb-5">
+            <h3 className="mb-2 text-sm font-semibold text-gray-800">Key Points</h3>
+            <ul className="flex flex-wrap gap-2">
+              {keywords.map(keyword => (
+                <li key={keyword} className="max-w-full break-words rounded-lg bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-800">{keyword}</li>
+              ))}
+            </ul>
+          </section>
+        )}
         {drive.job_description && (
-          <div className="px-5 pb-5">
-            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest mb-2">Job Description</p>
-            <p className="text-sm text-gray-600 leading-relaxed bg-gray-50 rounded-xl p-4 border border-gray-100">{drive.job_description}</p>
-          </div>
+          <section className="px-5 pb-5">
+            <h3 className="mb-2 text-sm font-semibold text-gray-800">Job Description</h3>
+            <p className="whitespace-pre-wrap break-words text-sm text-gray-700 leading-relaxed bg-gray-50 rounded-xl p-4 border border-gray-100">{highlightedJd}</p>
+          </section>
         )}
       </div>
+
+      {isAlreadyApplied ? (
+        <>
+          {isExternal && (
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-violet-100 bg-violet-50 p-5">
+              <p className="flex-1 text-sm text-gray-700">
+                {portalUrl ? 'Complete your application on the company portal.' : 'The company portal link is unavailable.'}
+              </p>
+              {portalUrl && (
+                <a href={portalUrl} target="_blank" rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700">
+                  <ExternalLink size={14} /> Open Company Portal
+                </a>
+              )}
+            </div>
+          )}
+        </>
+      ) : (
+        <section aria-labelledby="assessment-heading" className="space-y-4 rounded-2xl border border-gray-100 bg-white p-5">
+          <h3 id="assessment-heading" className="text-base font-semibold text-gray-900">
+            {keywords.length ? 'Key Requirements from the Job Description' : 'Application Acknowledgement'}
+          </h3>
+          {reviewNotice && <p role="status" className="rounded-xl bg-violet-50 px-4 py-3 text-sm text-violet-900">{reviewNotice}</p>}
+          {assessmentError && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{assessmentError}</p>}
+
+          {keywords.length > 0 && (
+            <div className="space-y-4">
+              <p className="text-sm text-gray-600">Rate your proficiency for each required skill.</p>
+              <p role="status" className="text-sm font-semibold text-violet-800">{ratedCount} of {keywords.length} required skills assessed</p>
+              <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-600">
+                {proficiencyScale.map(({ rating, label }) => <li key={rating}>{rating} · {label}</li>)}
+              </ul>
+              {keywords.map((keyword, index) => (
+                <fieldset key={keyword} disabled={busy || needsRefresh || Boolean(blocked)}
+                  className="min-w-0 rounded-xl border border-gray-200 px-3 pb-3">
+                  <legend className="max-w-full break-words px-1 text-sm font-semibold text-gray-800">{keyword}</legend>
+                  <div className="grid grid-cols-5 gap-2 sm:max-w-64">
+                    {proficiencyScale.map(({ rating, label }) => (
+                      <label key={rating} className="relative block text-center">
+                        <input
+                          type="radio"
+                          name={`jd-rating-${index}`}
+                          value={rating}
+                          checked={ratings.get(keyword) === rating}
+                          onChange={() => setRatings(previous => new Map(previous).set(keyword, rating))}
+                          className="peer absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+                        />
+                        <span className="pointer-events-none block rounded-lg border border-gray-200 px-2 py-2 text-sm font-semibold text-gray-700 peer-hover:bg-violet-50 peer-checked:border-violet-600 peer-checked:bg-violet-600 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-violet-500 peer-focus-visible:ring-offset-2 peer-disabled:opacity-50">
+                          {rating}<span className="sr-only"> {label}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  {firstMentions.has(keyword) && (
+                    <button type="button" onClick={() => jumpToKeyword(keyword)}
+                      aria-label={`Find ${keyword} in the job description`}
+                      className="mt-2 text-xs font-semibold text-violet-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500">
+                      Find in JD
+                    </button>
+                  )}
+                </fieldset>
+              ))}
+            </div>
+          )}
+
+          <label className="flex items-start gap-3 rounded-xl border border-gray-200 p-4 text-sm leading-relaxed text-gray-700">
+            <input type="checkbox" checked={jdConfirmed} onChange={e => setJdConfirmed(e.target.checked)}
+              disabled={busy || needsRefresh || Boolean(blocked)} className="mt-1 size-4 shrink-0 accent-violet-600" />
+            <span>
+              I confirm that I have read the company information and job description
+              {keywords.length ? ', reviewed the key requirements, and rated my proficiency as accurately as I can.' : '.'}
+            </span>
+          </label>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {blocked && <p className="text-sm text-gray-700">{blocked}</p>}
+            {!blocked && !needsRefresh && !assessmentReady && (
+              <p className="text-sm text-gray-600">
+                {keywords.length ? 'Complete all ratings and confirm your acknowledgement to apply.' : 'Confirm your acknowledgement to apply.'}
+              </p>
+            )}
+            {needsRefresh ? (
+              <button type="button" onClick={refreshRequirements} disabled={busy}
+                className="ml-auto rounded-xl border border-violet-200 px-4 py-2.5 text-sm font-semibold text-violet-700 hover:bg-violet-50 disabled:opacity-50">
+                {refreshing ? 'Refreshing requirements…' : 'Refresh requirements'}
+              </button>
+            ) : (
+              <button type="button" onClick={() => reviewDialog.current.showModal()} disabled={!canApply}
+                className="ml-auto inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-50">
+                {applying && <Loader2 size={15} className="animate-spin" />}
+                {applying ? 'Submitting…' : 'Apply Now'}
+              </button>
+            )}
+          </div>
+          <dialog ref={reviewDialog} aria-labelledby="review-application-title"
+            className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-xl overflow-hidden rounded-2xl border border-gray-100 bg-white p-0 shadow-xl backdrop:bg-gray-900/50">
+            <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
+              <header className="border-b border-gray-100 px-5 py-4">
+                <h3 id="review-application-title" className="text-lg font-bold text-gray-900">Review and Confirm Application</h3>
+                <p className="mt-1 break-words text-sm text-gray-700">
+                  {[drive.company_name || drive.company, drive.job_role || drive.role].filter(Boolean).join(' · ')}
+                </p>
+              </header>
+              <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-4" tabIndex={0} role="region" aria-label="Job description and key points">
+                {keywords.length > 0 && (
+                  <section>
+                    <h4 className="mb-2 text-sm font-semibold text-gray-900">Key Points and Your Ratings</h4>
+                    <dl className="divide-y divide-gray-100 rounded-xl border border-gray-100 bg-gray-50 px-3">
+                      {keywords.map(keyword => {
+                        const rating = ratings.get(keyword);
+                        return (
+                          <div key={keyword} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 text-sm">
+                            <dt className="min-w-0 break-words font-medium text-gray-900">{keyword}</dt>
+                            {rating && <dd className="text-violet-800">{rating} / 5 · {proficiencyScale[rating - 1].label}</dd>}
+                          </div>
+                        );
+                      })}
+                    </dl>
+                  </section>
+                )}
+                <section>
+                  <h4 className="mb-2 text-sm font-semibold text-gray-900">Job Description</h4>
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-700">
+                    {drive.job_description || 'No job description was provided.'}
+                  </p>
+                </section>
+              </div>
+              <footer className="flex flex-wrap justify-end gap-2 border-t border-gray-100 px-5 py-4">
+                <button type="button" onClick={() => reviewDialog.current.close()}
+                  className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+                  Back to Assessment
+                </button>
+                <button type="button" onClick={handleApply} disabled={!canApply}
+                  className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-50">
+                  Confirm and Apply
+                </button>
+              </footer>
+            </div>
+          </dialog>
+        </section>
+      )}
     </div>
   );
 };

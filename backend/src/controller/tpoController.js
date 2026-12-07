@@ -532,11 +532,16 @@ exports.getCollegeApplications = async (req, res) => {
                 applied_at,
                 drive_id,
                 student_id,
+                keyword_proficiencies,
+                jd_confirmed,
+                jd_confirmed_at,
+                jd_version,
                 placement_drives (
                     id,
                     company_name,
                     job_role,
-                    work_locations
+                    work_locations,
+                    jd_version
                 ),
                 students (
                     id,
@@ -548,6 +553,8 @@ exports.getCollegeApplications = async (req, res) => {
                 )
             `)
             .eq('college_id', college_id)
+            .eq('placement_drives.college_id', college_id)
+            .eq('students.college_id', college_id)
             .order('applied_at', { ascending: false });
 
         if (error) {
@@ -565,8 +572,18 @@ exports.getCollegeApplications = async (req, res) => {
             const studentIds = [...new Set((apps || []).map(a => a.student_id).filter(Boolean))];
 
             const [drivesRes, studentsRes] = await Promise.all([
-                driveIds.length > 0 ? supabase.from('placement_drives').select('id, company_name, job_role, work_locations').in('id', driveIds) : { data: [] },
-                studentIds.length > 0 ? supabase.from('students').select('id, full_name, personal_email, branch, cgpa, enrollment_number').in('id', studentIds) : { data: [] }
+                driveIds.length > 0
+                    ? supabase.from('placement_drives')
+                        .select('id, company_name, job_role, work_locations, jd_version')
+                        .eq('college_id', college_id)
+                        .in('id', driveIds)
+                    : { data: [] },
+                studentIds.length > 0
+                    ? supabase.from('students')
+                        .select('id, full_name, personal_email, branch, cgpa, enrollment_number')
+                        .eq('college_id', college_id)
+                        .in('id', studentIds)
+                    : { data: [] }
             ]);
 
             const drivesMap = {};

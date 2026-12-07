@@ -26,7 +26,7 @@ export const getStudentProfile     = ()       => api.get('/api/student/profile')
 export const updateStudentProfile  = (data)   => api.put('/api/student/profile/update', data);
 export const getDrives             = ()       => api.get('/api/student/drives');
 export const getMyApplications     = ()       => api.get('/api/student/applications');
-export const applyToDrive          = (id)     => api.post(`/api/student/apply/${id}`);
+export const applyToDrive          = (id, data) => api.post(`/api/student/apply/${id}`, data);
 export const getNotifications      = ()       => api.get('/api/student/notifications');
 export const getNotices            = ()       => api.get('/api/student/notices');
  

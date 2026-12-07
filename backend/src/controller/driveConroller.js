@@ -1,5 +1,24 @@
 const supabase = require('../config/supabaseAdmin');
 
+function normalizeJdKeywords(value = []) {
+    if (!Array.isArray(value) || value.length > 15) {
+        return { error: "JD keywords must be an array of up to 15 strings." };
+    }
+
+    const uniqueKeywords = new Map();
+    for (const entry of value) {
+        const keyword = typeof entry === 'string' ? entry.trim() : '';
+        if (!keyword || keyword.length > 80) {
+            return { error: "Each JD keyword must be a non-empty string of up to 80 characters." };
+        }
+
+        const key = keyword.toLowerCase();
+        if (!uniqueKeywords.has(key)) uniqueKeywords.set(key, keyword);
+    }
+
+    return { keywords: [...uniqueKeywords.values()] };
+}
+
 // 1. Get Drives
 exports.getDrives = async (req, res) => {
     try {
@@ -62,8 +81,10 @@ exports.addDrive = async (req, res) => {
         const {
             company_name,
             company_website,
+            company_overview,
             job_role,
             job_description,
+            jd_keywords,
             department,
             eligible_batch,
             eligible_courses,
@@ -85,6 +106,9 @@ exports.addDrive = async (req, res) => {
             return res.status(400).json({ message: "Registration deadline cannot be in the past." });
         }
 
+        const { keywords, error: keywordError } = normalizeJdKeywords(jd_keywords);
+        if (keywordError) return res.status(400).json({ message: keywordError });
+
         // 2. Insert into Supabase
         const { data, error } = await supabase
             .from('placement_drives')
@@ -93,9 +117,11 @@ exports.addDrive = async (req, res) => {
                 created_by: tpoId, // Fixed: Using tpoId from destructuring
                 company_name,
                 company_website,
+                company_overview,
                 department,
                 job_role,
                 job_description,
+                jd_keywords: keywords,
                 // Ensures these are stored as arrays even if passed as single strings
                 eligible_batch: Array.isArray(eligible_batch) ? eligible_batch : [eligible_batch],
                 eligible_courses: Array.isArray(eligible_courses) ? eligible_courses : [eligible_courses],
@@ -186,6 +212,10 @@ exports.getDriveApplicants = async (req, res) => {
                 id,
                 status,
                 applied_at,
+                keyword_proficiencies,
+                jd_confirmed,
+                jd_confirmed_at,
+                jd_version,
                 students (
                     id,
                     full_name,
@@ -238,7 +268,7 @@ exports.updateDrive = async (req, res) => {
     try {
         const { id } = req.params;
         const { college_id } = req.user;
-        const updateFields = req.body;
+        const updateFields = { ...req.body };
 
         // Fetch existing drive
         const { data: existingDrive, error: fetchErr } = await supabase
@@ -252,6 +282,15 @@ exports.updateDrive = async (req, res) => {
             return res.status(404).json({ message: "Drive not found or unauthorized." });
         }
 
+        if (Object.hasOwn(updateFields, 'jd_keywords')) {
+            const { keywords, error: keywordError } = normalizeJdKeywords(updateFields.jd_keywords);
+            if (keywordError) return res.status(400).json({ message: keywordError });
+            updateFields.jd_keywords = keywords;
+        }
+
+        // The database trigger calculates the next version from the row being updated.
+        delete updateFields.jd_version;
+
         // Update drive record
         const { data: updatedDrive, error: updateErr } = await supabase
             .from('placement_drives')
@@ -261,6 +300,9 @@ exports.updateDrive = async (req, res) => {
             .select();
 
         if (updateErr) throw updateErr;
+        if (!updatedDrive.length) {
+            return res.status(404).json({ message: "Drive not found or unauthorized." });
+        }
 
         // Evaluate whether eligibility criteria changed
         const newMinCgpa = parseFloat(updateFields.min_cgpa);

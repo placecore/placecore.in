@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Search, Loader2, Eye, CheckCircle, Clock,
-  ArrowLeft, Briefcase, GraduationCap, ChevronRight,
-  XCircle, Filter, FileText, CheckCircle2, RefreshCw
+  ArrowLeft, Briefcase, X
 } from 'lucide-react';
 import { getApplications, updateApplicationStatus } from '../../../services/tpoService';
 
@@ -33,17 +33,131 @@ const fmt = (d) => {
   return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
-/* ── Drive Details View ── */
-const DriveDetails = ({ drive, applications, onBack, onStatusChange }) => {
-  const driveApps = applications.filter(a => 
-    a.placement_drives?.id === drive.id ||
-    a.placement_drives?.company_name === (drive.company_name || drive.company)
+const confirmationDate = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+
+function AssessmentCell({ application, onViewAssessment }) {
+  const hasAssessment = application.jd_confirmed === true ||
+    application.jd_version != null || Array.isArray(application.keyword_proficiencies);
+
+  return (
+    <td className="whitespace-nowrap px-4 py-4 text-center text-xs">
+      {hasAssessment ? (
+        <button
+          type="button"
+          aria-label={`View Assessment for ${application.students?.full_name || 'candidate'}`}
+          onClick={() => onViewAssessment(application)}
+          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 font-semibold text-teal-700 hover:bg-teal-50 focus-visible:ring-2 focus-visible:ring-teal-500"
+        >
+          <Eye size={14} /> View Assessment
+        </button>
+      ) : (
+        <span className="text-gray-500">Not recorded</span>
+      )}
+    </td>
   );
+}
+
+function AssessmentDialog({ application, fallbackDrive, onClose }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    if (!dialog.current.open) dialog.current.showModal();
+  }, []);
+
+  const drive = application.placement_drives || fallbackDrive || {};
+  const driveLabel = [drive.company_name || drive.company, drive.job_role || drive.role].filter(Boolean).join(' · ');
+  const confirmedAt = application.jd_confirmed_at ? new Date(application.jd_confirmed_at) : null;
+  const date = confirmedAt && Number.isFinite(confirmedAt.getTime()) ? confirmationDate.format(confirmedAt) : 'Not recorded';
+  const ratings = Array.isArray(application.keyword_proficiencies)
+    ? application.keyword_proficiencies.filter(item => typeof item?.keyword === 'string' &&
+        Number.isInteger(item.rating) && item.rating >= 1 && item.rating <= 5)
+    : [];
+  const average = ratings.length ? ratings.reduce((sum, item) => sum + item.rating, 0) / ratings.length : null;
+  const submittedVersion = application.jd_version;
+  const earlierVersion = Number.isInteger(submittedVersion) && Number.isInteger(drive.jd_version) && submittedVersion < drive.jd_version;
+
+  return (
+    <dialog
+      ref={dialog}
+      onClose={onClose}
+      aria-labelledby="jd-assessment-title"
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-gray-100 bg-white p-0 shadow-xl backdrop:bg-gray-900/50"
+    >
+      <header className="flex items-start justify-between gap-4 border-b border-gray-100 px-5 py-4">
+        <div className="min-w-0">
+          <h2 id="jd-assessment-title" className="text-lg font-bold text-gray-900">JD Assessment</h2>
+          <p className="mt-1 break-words text-sm font-semibold text-gray-800">{application.students?.full_name || 'Candidate'}</p>
+          {driveLabel && <p className="break-words text-sm text-gray-600">{driveLabel}</p>}
+        </div>
+        <form method="dialog">
+          <button type="submit" aria-label="Close assessment" className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-teal-500">
+            <X size={18} />
+          </button>
+        </form>
+      </header>
+
+      <div className="space-y-5 px-5 py-4">
+        <dl className="grid grid-cols-1 gap-3 rounded-xl border border-gray-100 bg-gray-50 p-4 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-xs text-gray-600">JD and company acknowledgement</dt>
+            <dd className={application.jd_confirmed === true ? 'font-semibold text-emerald-700' : 'font-semibold text-gray-800'}>
+              {application.jd_confirmed === true ? 'Confirmed' : 'Not recorded'}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-gray-600">Confirmation date</dt>
+            <dd className="font-semibold text-gray-800">{date}</dd>
+          </div>
+          {Number.isInteger(submittedVersion) && (
+            <div>
+              <dt className="text-xs text-gray-600">Requirements version</dt>
+              <dd className="font-semibold text-gray-800">{submittedVersion}</dd>
+            </div>
+          )}
+        </dl>
+        {earlierVersion && (
+          <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Submitted against an earlier version of the job requirements. The current version is {drive.jd_version}.
+          </p>
+        )}
+
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-gray-900">Self-assessed proficiency</h3>
+          {ratings.length ? (
+            <>
+              <dl className="divide-y divide-gray-100 rounded-xl border border-gray-100">
+                {ratings.map(({ keyword, rating }) => (
+                  <div key={keyword} className="flex items-start justify-between gap-4 px-3 py-2.5 text-sm">
+                    <dt className="min-w-0 break-words text-gray-800">{keyword}</dt>
+                    <dd className="shrink-0 font-semibold tabular-nums text-teal-700">{rating} / 5</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="text-sm text-gray-600">Average self-assessed proficiency <strong className="text-gray-900">{average.toFixed(2)} / 5</strong></p>
+            </>
+          ) : (
+            <p className="text-sm text-gray-600">No skill ratings were recorded for this application.</p>
+          )}
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+/* ── Drive Details View ── */
+const DriveDetails = ({ drive, applications, loading, onBack, onStatusChange, onViewAssessment, errorBanner }) => {
+  const driveId = drive.id ?? drive._id;
+  const companyName = drive.company_name || drive.company;
+  const driveApps = applications.filter(application => {
+    const applicationDrive = application.placement_drives;
+    const applicationDriveId = application.drive_id ?? applicationDrive?.id;
+    if (driveId != null && applicationDriveId != null) return applicationDriveId === driveId;
+    return Boolean(companyName) && applicationDrive?.company_name === companyName;
+  });
 
   return (
     <div className="space-y-5 animate-fadeIn">
       <div className="flex items-center gap-4">
-        <button onClick={onBack} className="p-2 bg-white border border-gray-100 rounded-xl hover:bg-gray-50 transition-all shadow-sm">
+        <button type="button" aria-label="Back to all applications" onClick={onBack} className="p-2 bg-white border border-gray-100 rounded-xl hover:bg-gray-50 transition-all shadow-sm">
           <ArrowLeft size={18} className="text-gray-500" />
         </button>
         <div>
@@ -52,20 +166,24 @@ const DriveDetails = ({ drive, applications, onBack, onStatusChange }) => {
         </div>
       </div>
 
-      <div className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden">
+      {errorBanner}
+      <div className="bg-white border border-gray-100 rounded-2xl shadow-sm overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-[#f9fafb] text-[#6b7280] font-bold uppercase text-[10px] tracking-widest border-b border-gray-100">
             <tr>
               <th className="px-6 py-4">Candidate</th>
               <th className="px-4 py-4 text-center">CGPA</th>
               <th className="px-4 py-4 text-center">Status</th>
+              <th className="px-4 py-4 text-center">JD Assessment</th>
               <th className="px-6 py-4 text-right">Update Phase</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-50">
-            {driveApps.length === 0 ? (
+            {loading ? (
+              <tr><td colSpan="5" className="py-12 text-center"><Loader2 className="animate-spin mx-auto text-gray-300" /></td></tr>
+            ) : driveApps.length === 0 ? (
               <tr>
-                <td colSpan="4" className="py-12 text-center text-gray-400 font-semibold">
+                <td colSpan="5" className="py-12 text-center text-gray-400 font-semibold">
                   No applicants registered for this drive yet.
                 </td>
               </tr>
@@ -80,6 +198,7 @@ const DriveDetails = ({ drive, applications, onBack, onStatusChange }) => {
                     </td>
                     <td className="px-4 py-4 text-center font-bold text-teal-600">{s.cgpa !== null && s.cgpa !== undefined ? s.cgpa : '0.00'}</td>
                     <td className="px-4 py-4 text-center"><StatusBadge status={a.status} /></td>
+                    <AssessmentCell application={a} onViewAssessment={onViewAssessment} />
                     <td className="px-6 py-4 text-right">
                       <select
                         value={((a.status || 'APPLIED').toUpperCase() === 'PENDING' ? 'APPLIED' : (a.status || 'APPLIED').toUpperCase())}
@@ -106,15 +225,22 @@ const DriveDetails = ({ drive, applications, onBack, onStatusChange }) => {
 
 /* ── Main Tracker Component ── */
 const TrackApplications = ({ selectedDrive, onClear }) => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const requestedDrive = selectedDrive || location.state?.selectedDrive || null;
   const [applications, setApplications] = useState([]);
   const [loading,      setLoading]      = useState(true);
   const [error,        setError]        = useState('');
   const [search,       setSearch]       = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
-  const [activeDrive,  setActiveDrive]  = useState(selectedDrive || null);
+  const [activeDrive,  setActiveDrive]  = useState(requestedDrive);
   const [updatingId,   setUpdatingId]   = useState(null);
+  const [assessment,   setAssessment]   = useState(null);
 
-  useEffect(() => { if (selectedDrive) setActiveDrive(selectedDrive); }, [selectedDrive]);
+  useEffect(() => {
+    setActiveDrive(requestedDrive);
+    setAssessment(null);
+  }, [requestedDrive]);
 
   useEffect(() => {
     fetchLiveApplications();
@@ -139,21 +265,46 @@ const TrackApplications = ({ selectedDrive, onClear }) => {
     try {
       await updateApplicationStatus(appId, newStatus);
       setApplications(prev => prev.map(a => a.id === appId ? { ...a, status: newStatus } : a));
-    } catch (err) {
+    } catch {
       alert('Failed to update status. Please try again.');
     } finally {
       setUpdatingId(null);
     }
   };
 
+  const clearDrive = () => {
+    setActiveDrive(null);
+    onClear?.();
+    if (location.state?.selectedDrive) {
+      const { pathname, search, hash, state } = location;
+      navigate({ pathname, search, hash }, { replace: true, state: { ...state, selectedDrive: null } });
+    }
+  };
+
+  const errorBanner = error && (
+    <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3 flex items-center justify-between">
+      <span>{error}</span>
+      <button onClick={fetchLiveApplications} className="underline font-semibold ml-2">Retry</button>
+    </div>
+  );
+  const assessmentDialog = assessment && (
+    <AssessmentDialog application={assessment} fallbackDrive={activeDrive} onClose={() => setAssessment(null)} />
+  );
+
   if (activeDrive) {
     return (
-      <DriveDetails
-        drive={activeDrive}
-        applications={applications}
-        onBack={() => { setActiveDrive(null); if (onClear) onClear(); }}
-        onStatusChange={handleStatusChange}
-      />
+      <>
+        <DriveDetails
+          drive={activeDrive}
+          applications={applications}
+          loading={loading}
+          errorBanner={errorBanner}
+          onBack={clearDrive}
+          onStatusChange={handleStatusChange}
+          onViewAssessment={setAssessment}
+        />
+        {assessmentDialog}
+      </>
     );
   }
 
@@ -202,12 +353,7 @@ const TrackApplications = ({ selectedDrive, onClear }) => {
         </div>
       </div>
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3 flex items-center justify-between">
-          <span>{error}</span>
-          <button onClick={fetchLiveApplications} className="underline font-semibold ml-2">Retry</button>
-        </div>
-      )}
+      {errorBanner}
 
       {/* Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 px-2">
@@ -241,15 +387,16 @@ const TrackApplications = ({ selectedDrive, onClear }) => {
                 <th className="px-4 py-4 text-center">CGPA</th>
                 <th className="px-4 py-4 text-center">Current Phase</th>
                 <th className="px-4 py-4 text-center">Applied Date</th>
+                <th className="px-4 py-4 text-center">JD Assessment</th>
                 <th className="px-6 py-4 text-right">Update Phase</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
               {loading ? (
-                <tr><td colSpan="6" className="py-16 text-center"><Loader2 className="animate-spin mx-auto text-gray-300" /></td></tr>
+                <tr><td colSpan="7" className="py-16 text-center"><Loader2 className="animate-spin mx-auto text-gray-300" /></td></tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan="6" className="py-16 text-center text-gray-400 font-semibold">
+                  <td colSpan="7" className="py-16 text-center text-gray-400 font-semibold">
                     No applications recorded for your college yet.
                   </td>
                 </tr>
@@ -285,6 +432,7 @@ const TrackApplications = ({ selectedDrive, onClear }) => {
                       <td className="px-4 py-4 text-center text-xs text-gray-500 font-medium">
                         {fmt(a.applied_at || a.created_at)}
                       </td>
+                      <AssessmentCell application={a} onViewAssessment={setAssessment} />
                       <td className="px-6 py-4 text-right">
                         {isUpdating ? (
                           <Loader2 size={16} className="animate-spin text-teal-600 ml-auto" />
@@ -310,6 +458,7 @@ const TrackApplications = ({ selectedDrive, onClear }) => {
           </table>
         </div>
       </div>
+      {assessmentDialog}
     </div>
   );
 };
