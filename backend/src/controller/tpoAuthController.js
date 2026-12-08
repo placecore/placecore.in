@@ -5,8 +5,9 @@ exports.tpoLogin = async (req, res) => {
     const { email, password } = req.body;
 
     try {
-        // 1. Supabase Auth Check
-        const { data, error } = await supabase.auth.signInWithPassword({
+        // 1. Supabase Auth Check (use disposable client so shared supabaseAdmin keeps service_role)
+        const authClient = supabase.createAuthClient();
+        const { data, error } = await authClient.auth.signInWithPassword({
             email: email,
             password: password,
         });
@@ -31,7 +32,7 @@ exports.tpoLogin = async (req, res) => {
 
         // Check if record exists
         if (!tpoRecord) {
-            await supabase.auth.signOut();
+            await authClient.auth.signOut();
             return res.status(403).json({ message: "Access Denied: Not an authorized TPO." });
         }
 

@@ -19,6 +19,15 @@ function normalizeJdKeywords(value = []) {
     return { keywords: [...uniqueKeywords.values()] };
 }
 
+function getDeadlineEnd(value) {
+    if (!value) return null;
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+        return new Date(`${value.trim()}T23:59:59.999`);
+    }
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 // 1. Get Drives
 exports.getDrives = async (req, res) => {
     try {
@@ -34,21 +43,23 @@ exports.getDrives = async (req, res) => {
         if (error) throw error;
 
         const today = new Date();
+        const manualStatuses = new Map([
+            ['interviewing', 'Interviewing'],
+            ['completed', 'Completed'],
+            ['closed', 'Closed'],
+        ]);
 
         let processedDrives = (data || []).map(drive => {
-            const driveDate = drive.drive_date ? new Date(drive.drive_date) : null;
-            const deadline = drive.registration_deadline ? new Date(drive.registration_deadline) : (drive.last_date ? new Date(drive.last_date) : null);
-            
-            let currentStatus = drive.status || "Open";
+            const deadline = getDeadlineEnd(drive.registration_deadline || drive.last_date);
+            const rawStatus = (drive.status || 'Open').trim().toLowerCase();
 
-            if (driveDate && today > driveDate) {
-                currentStatus = "Completed";
-            } else if (deadline && driveDate && today >= deadline && today <= driveDate) {
-                currentStatus = "Interviewing";
-            } else if (deadline && today <= deadline) {
-                currentStatus = "Active";
-            } else if (!driveDate && !deadline) {
-                currentStatus = drive.status || "Open";
+            let currentStatus;
+            if (manualStatuses.has(rawStatus)) {
+                currentStatus = manualStatuses.get(rawStatus);
+            } else if (deadline && today > deadline) {
+                currentStatus = 'Closed';
+            } else {
+                currentStatus = 'Open';
             }
 
             return { ...drive, calculated_status: currentStatus };
@@ -56,10 +67,22 @@ exports.getDrives = async (req, res) => {
 
         // 2. BACKEND FILTERING: Agar user ne koi specific status manga hai
         if (status) {
-            processedDrives = processedDrives.filter(d => 
-                d.calculated_status.toLowerCase() === status.toLowerCase()
+            const target = status.trim().toLowerCase() === 'active' ? 'open' : status.trim().toLowerCase();
+            processedDrives = processedDrives.filter(d =>
+                d.calculated_status.toLowerCase() === target
             );
         }
+
+        // Sort: Open drives first (ordered by deadline ascending), then other drives (ordered by deadline ascending)
+        processedDrives.sort((a, b) => {
+            const aOpen = a.calculated_status === 'Open' ? 0 : 1;
+            const bOpen = b.calculated_status === 'Open' ? 0 : 1;
+            if (aOpen !== bOpen) return aOpen - bOpen;
+
+            const aDeadline = getDeadlineEnd(a.registration_deadline || a.last_date)?.getTime() ?? Infinity;
+            const bDeadline = getDeadlineEnd(b.registration_deadline || b.last_date)?.getTime() ?? Infinity;
+            return aDeadline - bDeadline;
+        });
 
         return res.status(200).json({
             success: true,
@@ -97,12 +120,19 @@ exports.addDrive = async (req, res) => {
         } = req.body;
 
         // 1. Enhanced Validation
-        if (!company_name || !job_role || !registration_deadline) {
-            return res.status(400).json({ message: "Essential drive details (Name, Role, Deadline) are missing." });
+        const missingBatch = !Array.isArray(eligible_batch) ? !eligible_batch : eligible_batch.length === 0;
+        const missingCourses = !Array.isArray(eligible_courses) ? !eligible_courses : eligible_courses.length === 0;
+        const missingLocations = !Array.isArray(work_locations) ? !work_locations : work_locations.length === 0;
+
+        if (!company_name || !job_role || !department || !registration_deadline || !drive_date ||
+            !job_description || min_cgpa === undefined || min_cgpa === null || min_cgpa === '' ||
+            missingBatch || missingCourses || missingLocations || !working_days) {
+            return res.status(400).json({ message: "All mandatory drive details and eligibility fields must be filled." });
         }
 
         // Optional: Ensure the deadline isn't already in the past
-        if (new Date(registration_deadline) < new Date()) {
+        const deadlineEnd = getDeadlineEnd(registration_deadline);
+        if (deadlineEnd && deadlineEnd < new Date()) {
             return res.status(400).json({ message: "Registration deadline cannot be in the past." });
         }
 
@@ -319,6 +349,7 @@ exports.updateDrive = async (req, res) => {
                     student_id,
                     students (
                         cgpa,
+                        course,
                         branch
                     )
                 `)
@@ -336,7 +367,12 @@ exports.updateDrive = async (req, res) => {
                     if (!student) continue;
 
                     const cgpaMet = (parseFloat(student.cgpa) || 0) >= updatedMinCgpa;
-                    const courseMet = !updatedCourses || updatedCourses.length === 0 || updatedCourses.includes(student.branch);
+                    const courseMet = !updatedCourses || updatedCourses.length === 0 || updatedCourses.some(entry => {
+                        if (student.course && student.branch && entry === `${student.course} - ${student.branch}`) return true;
+                        if (student.course && entry === student.course) return true;
+                        if (student.branch && entry === student.branch) return true;
+                        return false;
+                    });
 
                     if (!cgpaMet || !courseMet) {
                         await supabase

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { Search, Briefcase, Calendar, GraduationCap, Link, Loader2, ExternalLink, Filter, CheckCircle } from 'lucide-react';
-import { getDrives, getMyApplications, applyToDrive } from '../../services/studentService';
+import { getDrives, getMyApplications, applyToDrive, getStudentProfile } from '../../services/studentService';
 
 const fmt = (d) => {
   if (!d) return '—';
@@ -60,27 +60,53 @@ function httpUrl(value) {
   }
 }
 
+function getDeadlineEnd(value) {
+  if (!value) return null;
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    return new Date(`${value.trim()}T23:59:59.999`);
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 function applicationBlock(drive, user) {
-  if (drive.status?.toLowerCase() === 'closed' ||
-      (drive.registration_deadline && new Date(drive.registration_deadline) < new Date())) {
+  const effectiveStatus = (drive.calculated_status || drive.status || 'Open').toLowerCase();
+  const deadline = getDeadlineEnd(drive.registration_deadline || drive.last_date);
+  if (effectiveStatus === 'closed' || effectiveStatus === 'completed' || effectiveStatus === 'interviewing' ||
+      (deadline && new Date() > deadline)) {
     return 'Registration for this drive is closed.';
   }
   if (user.cgpa != null && Number(drive.min_cgpa) > Number(user.cgpa)) {
     return 'You do not meet the minimum CGPA for this drive.';
+  }
+  const eligibleCourses = asArray(drive.eligible_courses).filter(Boolean);
+  if (eligibleCourses.length > 0 && (user.course || user.branch)) {
+    const isCourseEligible = eligibleCourses.some(entry => {
+      if (user.course && user.branch && entry === `${user.course} - ${user.branch}`) return true;
+      if (user.course && entry === user.course) return true;
+      if (user.branch && entry === user.branch) return true;
+      return false;
+    });
+    if (!isCourseEligible) {
+      return 'Your course or branch is not eligible for this drive.';
+    }
   }
 
   return '';
 }
 
 const StatusBadge = ({ status }) => {
+  const normalized = status === 'Active' ? 'Open' : (status || 'Open');
   const map = {
-    Open:   'bg-emerald-50 text-emerald-700 border-emerald-200',
-    Closed: 'bg-red-50 text-red-600 border-red-200',
-    Active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Open:         'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Closed:       'bg-red-50 text-red-600 border-red-200',
+    Active:       'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Interviewing: 'bg-amber-50 text-amber-700 border-amber-200',
+    Completed:    'bg-gray-50 text-gray-500 border-gray-200',
   };
   return (
-    <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${map[status] || map.Open}`}>
-      {status}
+    <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${map[normalized] || map.Open}`}>
+      {normalized}
     </span>
   );
 };
@@ -93,20 +119,31 @@ const ActiveDrives = () => {
   const [search,     setSearch]     = useState('');
   const [selectedId, setSelectedId] = useState(null);
 
-  let user = {};
-  try { user = JSON.parse(localStorage.getItem('user') || '{}') || {}; } catch { user = {}; }
+  const [studentUser, setStudentUser] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('user') || '{}') || {}; } catch { return {}; }
+  });
 
   useEffect(() => {
     Promise.all([
       getDrives().catch(() => []),
-      getMyApplications().catch(() => ({ applications: [] }))
+      getMyApplications().catch(() => ({ applications: [] })),
+      getStudentProfile().catch(() => null),
     ])
-    .then(([drivesRes, appsRes]) => {
+    .then(([drivesRes, appsRes, profileRes]) => {
       setDrives(driveList(drivesRes));
 
       const aList = Array.isArray(appsRes) ? appsRes : (appsRes?.applications ?? []);
       const ids = new Set(aList.map(a => a.drive_id || a.placement_drives?.id).filter(Boolean));
       setAppliedIds(ids);
+
+      const p = profileRes?.profile || profileRes?.data || profileRes;
+      if (p && typeof p === 'object' && p.id) {
+        setStudentUser(prev => {
+          const merged = { ...prev, ...p };
+          try { localStorage.setItem('user', JSON.stringify(merged)); } catch {}
+          return merged;
+        });
+      }
     })
     .catch(() => setError('Failed to load drives.'))
     .finally(() => setLoading(false));
@@ -134,7 +171,7 @@ const ActiveDrives = () => {
       key={selected.id}
       drive={selected}
       onBack={() => setSelectedId(null)}
-      blockReason={applicationBlock(selected, user)}
+      blockReason={applicationBlock(selected, studentUser)}
       isAlreadyApplied={appliedIds.has(selected.id)}
       onApplied={() => setAppliedIds(prev => new Set(prev).add(selected.id))}
       onRefresh={() => refreshDrive(selected.id)}
@@ -175,20 +212,23 @@ const ActiveDrives = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {filtered.map(drive => {
-            const belowCgpa = user.cgpa != null && Number(drive.min_cgpa) > Number(user.cgpa);
+            const belowCgpa = studentUser.cgpa != null && Number(drive.min_cgpa) > Number(studentUser.cgpa);
             const isExternal = Boolean(drive.registration_link && drive.registration_link.trim().length > 0);
             const isApplied = appliedIds.has(drive.id);
+            const blockReason = applicationBlock(drive, studentUser);
+            const isClosed = blockReason === 'Registration for this drive is closed.';
+            const eligibleCourses = asArray(drive.eligible_courses).filter(Boolean);
 
             return (
               <div key={drive.id}
                 onClick={() => setSelectedId(drive.id)}
-                className="bg-white rounded-2xl border border-gray-100 p-5 hover:shadow-md transition-all duration-200 group cursor-pointer relative">
+                className="bg-white rounded-2xl border border-gray-100 p-5 hover:shadow-md transition-all duration-200 group cursor-pointer relative flex flex-col">
                 {belowCgpa && (
                   <div className="absolute top-3 left-3 bg-red-50 text-red-500 text-[10px] font-semibold px-2 py-0.5 rounded-lg border border-red-100">
                     Below CGPA
                   </div>
                 )}
-                <div className="absolute top-4 right-4"><StatusBadge status={drive.status || 'Open'} /></div>
+                <div className="absolute top-4 right-4"><StatusBadge status={drive.calculated_status || drive.status || 'Open'} /></div>
 
                 <div className="flex items-center gap-3 mb-4 pr-20">
                   <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-violet-400 to-violet-600 text-white text-base font-bold flex items-center justify-center flex-shrink-0">
@@ -202,7 +242,7 @@ const ActiveDrives = () => {
                   </div>
                 </div>
 
-                <div className="space-y-2 border-t border-gray-50 pt-4">
+                <div className="space-y-2 border-t border-gray-50 pt-4 flex-1">
                   <div className="flex items-center text-xs text-gray-500 justify-between">
                     <span className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest">Type</span>
                     {isExternal ? (
@@ -223,6 +263,17 @@ const ActiveDrives = () => {
                     <Calendar size={13} className="text-gray-300 flex-shrink-0" />
                     <span>Deadline: {fmt(drive.registration_deadline)}</span>
                   </div>
+                  {eligibleCourses.length > 0 && (
+                    <p className="text-[11px] text-gray-500 truncate" title={eligibleCourses.join(', ')}>
+                      <span className="font-semibold text-gray-700">Eligible:</span> {eligibleCourses.join(', ')}
+                    </p>
+                  )}
+                  {drive.job_description && (
+                    <div className="mt-2 pt-2 border-t border-gray-50">
+                      <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest mb-1">Job Description</p>
+                      <p className="text-xs text-gray-600 line-clamp-2 leading-relaxed">{drive.job_description}</p>
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-4 flex gap-2">
@@ -231,6 +282,15 @@ const ActiveDrives = () => {
                       onClick={e => { e.stopPropagation(); setSelectedId(drive.id); }}
                       className="w-full py-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 transition-all">
                       <CheckCircle size={14} /> {isExternal ? 'Application recorded' : 'Applied'}
+                    </button>
+                  ) : blockReason ? (
+                    <button
+                      type="button"
+                      disabled
+                      title={blockReason}
+                      onClick={e => e.stopPropagation()}
+                      className="w-full py-2.5 rounded-xl bg-gray-100 text-gray-400 border border-gray-200 text-xs font-semibold cursor-not-allowed">
+                      {isClosed ? 'Registration Closed' : 'Not Eligible to Apply'}
                     </button>
                   ) : (
                     <button
@@ -271,7 +331,8 @@ const DriveDetail = ({ drive, onBack, blockReason, isAlreadyApplied, onApplied, 
   const portalUrl = isAlreadyApplied ? confirmedPortalUrl || httpUrl(drive.registration_link) : null;
   const ratedCount = keywords.filter(keyword => ratings.has(keyword)).length;
   const assessmentReady = ratedCount === keywords.length && jdConfirmed;
-  const blocked = blockReason || (!Number.isInteger(drive.jd_version) ? 'The assessment is unavailable for this drive.' : '');
+  const effectiveJdVersion = Number.isInteger(drive.jd_version) ? drive.jd_version : 1;
+  const blocked = blockReason || '';
   const busy = applying || refreshing;
   const canApply = assessmentReady && !isAlreadyApplied && !blocked && !needsRefresh && !busy;
 
@@ -298,7 +359,7 @@ const DriveDetail = ({ drive, onBack, blockReason, isAlreadyApplied, onApplied, 
 
     try {
       const res = await applyToDrive(drive.id, {
-        jd_version: drive.jd_version,
+        jd_version: effectiveJdVersion,
         jd_confirmed: jdConfirmed,
         keyword_proficiencies: keywords.map(keyword => ({ keyword, rating: ratings.get(keyword) })),
       });
@@ -351,8 +412,11 @@ const DriveDetail = ({ drive, onBack, blockReason, isAlreadyApplied, onApplied, 
 
       {/* Details Grid */}
       <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-50 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-gray-800">Job Details</h3>
+        <div className="px-5 py-4 border-b border-gray-50 flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-2.5">
+            <h3 className="text-sm font-semibold text-gray-800">Job Details</h3>
+            <StatusBadge status={drive.calculated_status || drive.status || 'Open'} />
+          </div>
           <span className="text-xs text-gray-400 font-medium">
             Registration: {isExternal ? 'External Company Portal' : 'Internal Registration Form'}
           </span>
@@ -367,9 +431,9 @@ const DriveDetail = ({ drive, onBack, blockReason, isAlreadyApplied, onApplied, 
             { label: 'Courses',      value: asArray(drive.eligible_courses).join(', ') },
             { label: 'Location',     value: asArray(drive.work_locations).join(', ') },
             { label: 'Working Days', value: drive.working_days },
-            { label: 'Deadline',     value: fmt(drive.registration_deadline) },
+            { label: 'Deadline',     value: fmt(drive.registration_deadline || drive.last_date) },
             { label: 'Drive Date',   value: fmt(drive.drive_date) },
-          ].map(({ label, value }) => value ? (
+          ].map(({ label, value }) => (value !== undefined && value !== null && value !== '') ? (
             <div key={label} className="bg-gray-50 rounded-xl p-3 border border-gray-100">
               <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-widest mb-1">{label}</p>
               <p className="text-sm font-semibold text-gray-800">{value}</p>

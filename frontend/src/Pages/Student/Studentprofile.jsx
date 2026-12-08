@@ -7,6 +7,7 @@ import {
   Loader2, X
 } from 'lucide-react';
 import { getStudentProfile, updateStudentProfile } from '../../services/studentService';
+import courseConfig from '../../config/courseConfig';
 
 const inputCls = "w-full px-4 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-violet-400/30 focus:border-violet-400 focus:bg-white placeholder-gray-400 transition-all";
 const labelCls = "text-xs font-semibold text-gray-500 uppercase tracking-widest";
@@ -58,6 +59,7 @@ const StudentProfile = ({ mode }) => {
   const [photoError, setPhotoError] = useState('');
 
   const [errors, setErrors] = useState({});
+  const [initialForm, setInitialForm] = useState(null);
   const [resultAwaited, setResultAwaited] = useState(false);
   const [approvalStatus, setApprovalStatus] = useState(null);
   const [rejectionReason, setRejectionReason] = useState(null);
@@ -69,7 +71,7 @@ const StudentProfile = ({ mode }) => {
     differently_abled: 'No', nss_ncc: 'No', gap_year: 'No', gap_reason: '',
 
     // Academic
-    enrollment_number: '', branch: '', branch_other: '', specialization: '', graduation_year: '',
+    enrollment_number: '', course: '', branch: '', branch_other: '', specialization: '', semester: '', graduation_year: '',
     cgpa: '', sem1: '', sem2: '', sem3: '', sem4: '', sem5: '', sem6: '', sem7: '', sem8: '',
     tenth_percentage: '', twelfth_percentage: '', diploma_percentage: '0',
     active_backlogs: '0', total_backlogs: '0',
@@ -115,90 +117,96 @@ const StudentProfile = ({ mode }) => {
           return toFormStr(val);
         };
 
-        setForm(f => ({
-          ...f,
-          full_name: toFormStr(p.full_name),
-          dob: p.dob ? p.dob.substring(0, 10) : '',
-          gender: toFormStr(p.gender),
-          phone: toFormStr(p.phone),
-          alternate_phone: toFormStr(p.alternate_phone),
-          address: toFormStr(p.address),
-          city: toFormStr(p.city),
-          state: toFormStr(p.state),
-          pincode: toFormStr(p.pincode),
-          nationality: p.nationality || 'Indian',
-          differently_abled: toFormBool(p.differently_abled),
-          nss_ncc: p.nss_ncc || 'No',
-          gap_year: toFormGap(p.gap_year),
-          gap_reason: toFormStr(p.gap_reason),
+        setForm(f => {
+          const loaded = {
+            ...f,
+            full_name: toFormStr(p.full_name),
+            dob: p.dob ? p.dob.substring(0, 10) : '',
+            gender: toFormStr(p.gender),
+            phone: toFormStr(p.phone),
+            alternate_phone: toFormStr(p.alternate_phone),
+            address: toFormStr(p.address),
+            city: toFormStr(p.city),
+            state: toFormStr(p.state),
+            pincode: toFormStr(p.pincode),
+            nationality: p.nationality || 'Indian',
+            differently_abled: toFormBool(p.differently_abled),
+            nss_ncc: p.nss_ncc || 'No',
+            gap_year: toFormGap(p.gap_year),
+            gap_reason: toFormStr(p.gap_reason),
 
-          enrollment_number: toFormStr(p.enrollment_number),
-          branch: toFormStr(p.branch),
-          branch_other: toFormStr(p.branch_other),
-          specialization: toFormStr(p.specialization),
-          graduation_year: toFormStr(p.graduation_year),
-          cgpa: toFormStr(p.cgpa),
-          sem1: toFormStr(p.sem1),
-          sem2: toFormStr(p.sem2),
-          sem3: toFormStr(p.sem3),
-          sem4: toFormStr(p.sem4),
-          sem5: toFormStr(p.sem5),
-          sem6: toFormStr(p.sem6),
-          sem7: toFormStr(p.sem7),
-          sem8: toFormStr(p.sem8),
-          tenth_percentage: toFormStr(p.tenth_percentage),
-          twelfth_percentage: toFormStr(p.twelfth_percentage),
-          diploma_percentage: toFormStr(p.diploma_percentage || '0'),
-          active_backlogs: toFormStr(p.active_backlogs !== undefined && p.active_backlogs !== null ? p.active_backlogs : '0'),
-          total_backlogs: toFormStr(p.total_backlogs !== undefined && p.total_backlogs !== null ? p.total_backlogs : '0'),
-          skills: toFormStr(p.skills),
-          certifications: toFormStr(p.certifications),
+            enrollment_number: toFormStr(p.enrollment_number),
+            course: toFormStr(p.course),
+            branch: toFormStr(p.branch),
+            branch_other: toFormStr(p.branch_other),
+            specialization: toFormStr(p.specialization),
+            semester: toFormStr(p.semester),
+            graduation_year: toFormStr(p.graduation_year),
+            cgpa: toFormStr(p.cgpa),
+            sem1: toFormStr(p.sem1),
+            sem2: toFormStr(p.sem2),
+            sem3: toFormStr(p.sem3),
+            sem4: toFormStr(p.sem4),
+            sem5: toFormStr(p.sem5),
+            sem6: toFormStr(p.sem6),
+            sem7: toFormStr(p.sem7),
+            sem8: toFormStr(p.sem8),
+            tenth_percentage: toFormStr(p.tenth_percentage),
+            twelfth_percentage: toFormStr(p.twelfth_percentage),
+            diploma_percentage: toFormStr(p.diploma_percentage || '0'),
+            active_backlogs: toFormStr(p.active_backlogs !== undefined && p.active_backlogs !== null ? p.active_backlogs : '0'),
+            total_backlogs: toFormStr(p.total_backlogs !== undefined && p.total_backlogs !== null ? p.total_backlogs : '0'),
+            skills: toFormStr(p.skills),
+            certifications: toFormStr(p.certifications),
 
-          career_goal: toFormStr(p.career_goal),
-          preferred_locations: toFormArrayStr(p.preferred_locations),
-          preferred_job_type: toFormStr(p.preferred_job_type),
-          expected_salary: toFormStr(p.expected_salary),
-          interested_domains: toFormArrayStr(p.interested_domains),
-          linkedin_url: toFormStr(p.linkedin_url),
-          github_url: toFormStr(p.github_url),
-          portfolio_url: toFormStr(p.portfolio_url),
+            career_goal: toFormStr(p.career_goal),
+            preferred_locations: toFormArrayStr(p.preferred_locations),
+            preferred_job_type: toFormStr(p.preferred_job_type),
+            expected_salary: toFormStr(p.expected_salary),
+            interested_domains: toFormArrayStr(p.interested_domains),
+            linkedin_url: toFormStr(p.linkedin_url),
+            github_url: toFormStr(p.github_url),
+            portfolio_url: toFormStr(p.portfolio_url),
 
-          // Higher Studies
-          preferred_degree: toFormStr(p.preferred_degree),
-          preferred_degree_other: toFormStr(p.preferred_degree_other),
-          study_location: toFormStr(p.study_location),
-          preferred_countries: toFormArrayStr(p.preferred_countries),
-          preferred_specialization: toFormStr(p.preferred_specialization),
-          preparation_status: toFormArrayStr(p.preparation_status),
-          expected_admission_year: toFormStr(p.expected_admission_year),
-          preferred_universities: toFormStr(p.preferred_universities),
-          personal_website: toFormStr(p.personal_website),
+            // Higher Studies
+            preferred_degree: toFormStr(p.preferred_degree),
+            preferred_degree_other: toFormStr(p.preferred_degree_other),
+            study_location: toFormStr(p.study_location),
+            preferred_countries: toFormArrayStr(p.preferred_countries),
+            preferred_specialization: toFormStr(p.preferred_specialization),
+            preparation_status: toFormArrayStr(p.preparation_status),
+            expected_admission_year: toFormStr(p.expected_admission_year),
+            preferred_universities: toFormStr(p.preferred_universities),
+            personal_website: toFormStr(p.personal_website),
 
-          // Entrepreneurship
-          startup_stage: toFormStr(p.startup_stage),
-          interested_industry: toFormStr(p.interested_industry),
-          startup_role: toFormStr(p.startup_role),
-          startup_role_other: toFormStr(p.startup_role_other),
-          looking_for: toFormArrayStr(p.looking_for),
-          startup_description: toFormStr(p.startup_description),
-          startup_website: toFormStr(p.startup_website),
+            // Entrepreneurship
+            startup_stage: toFormStr(p.startup_stage),
+            interested_industry: toFormStr(p.interested_industry),
+            startup_role: toFormStr(p.startup_role),
+            startup_role_other: toFormStr(p.startup_role_other),
+            looking_for: toFormArrayStr(p.looking_for),
+            startup_description: toFormStr(p.startup_description),
+            startup_website: toFormStr(p.startup_website),
 
-          // Not Decided
-          current_interest: toFormStr(p.current_interest),
-          additional_notes: toFormStr(p.additional_notes),
+            // Not Decided
+            current_interest: toFormStr(p.current_interest),
+            additional_notes: toFormStr(p.additional_notes),
 
-          resume_url: toFormStr(p.resume_url),
-          photo_url: toFormStr(p.photo_url),
+            resume_url: toFormStr(p.resume_url),
+            photo_url: toFormStr(p.photo_url),
 
-          father_name: toFormStr(p.father_name),
-          father_occupation: toFormStr(p.father_occupation),
-          father_phone: toFormStr(p.father_phone),
-          mother_name: toFormStr(p.mother_name),
-          mother_occupation: toFormStr(p.mother_occupation),
-          mother_phone: toFormStr(p.mother_phone),
-          annual_family_income: toFormStr(p.annual_family_income),
-          siblings: toFormStr(p.siblings !== undefined && p.siblings !== null ? p.siblings : '0'),
-        }));
+            father_name: toFormStr(p.father_name),
+            father_occupation: toFormStr(p.father_occupation),
+            father_phone: toFormStr(p.father_phone),
+            mother_name: toFormStr(p.mother_name),
+            mother_occupation: toFormStr(p.mother_occupation),
+            mother_phone: toFormStr(p.mother_phone),
+            annual_family_income: toFormStr(p.annual_family_income),
+            siblings: toFormStr(p.siblings !== undefined && p.siblings !== null ? p.siblings : '0'),
+          };
+          setInitialForm(loaded);
+          return loaded;
+        });
         
         if (p.resume_url) {
           try {
@@ -237,16 +245,33 @@ const StudentProfile = ({ mode }) => {
   }, [isEditRoute]);
 
   const isPending = approvalStatus === 'pending';
+  const isSubmittedEditMode = isEditing && approvalStatus !== 'incomplete';
+  const hasChanges = initialForm
+    ? Object.keys(form).some(k => String(form[k] ?? '') !== String(initialForm[k] ?? ''))
+    : false;
 
   const set = (key, val) => {
     setForm(f => {
       const updated = { ...f, [key]: val };
+      if (key === 'course') {
+        updated.branch = '';
+        updated.branch_other = '';
+        updated.semester = '';
+      }
       if (key === 'branch' && val !== 'Other') {
         updated.branch_other = '';
       }
       return updated;
     });
-    if (errors[key]) {
+    if (key === 'course') {
+      setErrors(e => {
+        const newE = { ...e };
+        delete newE.course;
+        delete newE.branch;
+        delete newE.semester;
+        return newE;
+      });
+    } else if (errors[key]) {
       setErrors(e => { const newE = { ...e }; delete newE[key]; return newE; });
     }
   };
@@ -403,21 +428,35 @@ const StudentProfile = ({ mode }) => {
       check('differently_abled'); check('nss_ncc'); check('gap_year');
       if (form.gap_year === 'Yes') check('gap_reason');
     } else if (stepNumber === 2) {
-      check('enrollment_number'); check('branch'); check('specialization'); check('graduation_year');
+      check('enrollment_number'); check('course'); check('branch'); check('specialization'); check('semester'); check('graduation_year');
+      if (form.course && courseConfig[form.course]) {
+        if (form.branch && !courseConfig[form.course].branches.includes(form.branch)) {
+          newErrors.branch = 'Please select a valid branch for the selected course';
+          isValid = false;
+        }
+        if (form.semester) {
+          const semNum = Number(form.semester);
+          if (!Number.isInteger(semNum) || semNum < 1 || semNum > courseConfig[form.course].semesters) {
+            newErrors.semester = `Semester must be between 1 and ${courseConfig[form.course].semesters}`;
+            isValid = false;
+          }
+        }
+      }
       if (form.branch === 'Other') {
         check('branch_other', 'Please specify your branch');
       }
       checkNum('cgpa', 0, 10, 'CGPA must be between 0 and 10');
 
+      const maxSemesters = courseConfig[form.course]?.semesters || 8;
       const activeSem = form.graduation_year ? (() => {
         const now = new Date();
         const yearsLeft = parseInt(form.graduation_year) - now.getFullYear();
-        let sem = 8 - (yearsLeft * 2);
+        let sem = maxSemesters - (yearsLeft * 2);
         if (now.getMonth() >= 6) sem += 1;
-        return Math.max(1, Math.min(8, sem));
-      })() : 8;
+        return Math.max(1, Math.min(maxSemesters, sem));
+      })() : maxSemesters;
 
-      for (let i = 1; i <= 8; i++) {
+      for (let i = 1; i <= maxSemesters; i++) {
         if (i < activeSem) {
           checkNum(`sem${i}`, 0, 10, 'Must be 0-10');
         } else if (i === activeSem) {
@@ -578,17 +617,25 @@ const StudentProfile = ({ mode }) => {
   };
 
   const handleSave = async () => {
-    let firstInvalidStep = null;
-    for (let i = 1; i <= STEPS.length; i++) {
-      if (!validateStep(i)) {
-        if (!firstInvalidStep) firstInvalidStep = i;
+    if (isSubmittedEditMode) {
+      if (!validateStep(step)) {
+        setErrorMsg('Please fix the highlighted errors on this section before saving.');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
       }
-    }
+    } else {
+      let firstInvalidStep = null;
+      for (let i = 1; i <= STEPS.length; i++) {
+        if (!validateStep(i)) {
+          if (!firstInvalidStep) firstInvalidStep = i;
+        }
+      }
 
-    if (firstInvalidStep) {
-      setStep(firstInvalidStep);
-      alert("Please complete all required fields before submitting.");
-      return;
+      if (firstInvalidStep) {
+        setStep(firstInvalidStep);
+        alert("Please complete all required fields before submitting.");
+        return;
+      }
     }
 
     setSaving(true);
@@ -596,6 +643,7 @@ const StudentProfile = ({ mode }) => {
     setErrorMsg('');
     try {
       await updateStudentProfile(form);
+      setInitialForm(form);
       const savedUser = JSON.parse(localStorage.getItem('user') || '{}');
       const updatedUser = { 
         ...savedUser, 
@@ -676,17 +724,38 @@ const StudentProfile = ({ mode }) => {
     </div>
   );
 
-  const renderStep2 = () => (
+  const renderStep2 = () => {
+    const courseNames = Object.keys(courseConfig);
+    const hasLegacyCourse = Boolean(form.course && !courseConfig[form.course]);
+    const branchOptions = courseConfig[form.course]?.branches || [];
+    const hasLegacyBranch = Boolean(form.branch && !branchOptions.includes(form.branch));
+    const maxSemesters = courseConfig[form.course]?.semesters || 8;
+    const semesterOptions = form.course && courseConfig[form.course]
+      ? Array.from({ length: maxSemesters }, (_, i) => String(i + 1))
+      : [];
+    const hasLegacySemester = Boolean(form.semester && !semesterOptions.includes(String(form.semester)));
+
+    return (
     <div className="space-y-5">
       <Section title="Degree Details" icon={GraduationCap}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <Field label="Enrollment Number *" error={errors.enrollment_number}><input {...inp('enrollment_number')} placeholder="0832CS211001" /></Field>
+          <Field label="Course *" error={errors.course}>
+            <select {...sel('course')}>
+              <option value="">Select Course</option>
+              {courseNames.map(c => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+              {hasLegacyCourse && <option value={form.course}>{form.course}</option>}
+            </select>
+          </Field>
           <Field label="Branch *" error={errors.branch}>
             <select {...sel('branch')}>
-              <option value="">Select Branch</option>
-              <option>Computer Science (CSE)</option><option>Information Technology (IT)</option>
-              <option>Electronics (ECE)</option><option>Electrical (EE)</option>
-              <option>Mechanical</option><option>Civil</option><option>Other</option>
+              <option value="">{form.course ? 'Select Branch' : 'Select Course first'}</option>
+              {branchOptions.map(b => (
+                <option key={b} value={b}>{b}</option>
+              ))}
+              {hasLegacyBranch && <option value={form.branch}>{form.branch}</option>}
             </select>
           </Field>
           {form.branch === 'Other' && (
@@ -694,6 +763,15 @@ const StudentProfile = ({ mode }) => {
               <input {...inp('branch_other')} placeholder="e.g. Chemical Engineering" />
             </Field>
           )}
+          <Field label="Semester *" error={errors.semester}>
+            <select {...sel('semester')}>
+              <option value="">{form.course ? 'Select Semester' : 'Select Course first'}</option>
+              {semesterOptions.map(s => (
+                <option key={s} value={s}>Semester {s}</option>
+              ))}
+              {hasLegacySemester && <option value={form.semester}>Semester {form.semester}</option>}
+            </select>
+          </Field>
           <Field label="Specialization *" error={errors.specialization}><input {...inp('specialization')} placeholder="e.g. AI/ML, Cloud Computing" /></Field>
           <Field label="Graduation Year *" error={errors.graduation_year}>
             <select {...sel('graduation_year')}>
@@ -713,12 +791,12 @@ const StudentProfile = ({ mode }) => {
             const activeSem = form.graduation_year ? (() => {
               const now = new Date();
               const yearsLeft = parseInt(form.graduation_year) - now.getFullYear();
-              let sem = 8 - (yearsLeft * 2);
+              let sem = maxSemesters - (yearsLeft * 2);
               if (now.getMonth() >= 6) sem += 1;
-              return Math.max(1, Math.min(8, sem));
-            })() : 8;
+              return Math.max(1, Math.min(maxSemesters, sem));
+            })() : maxSemesters;
 
-            return [1, 2, 3, 4, 5, 6, 7, 8].map(s => {
+            return Array.from({ length: maxSemesters }, (_, idx) => idx + 1).map(s => {
               const isPast = s < activeSem;
               const isActive = s === activeSem;
               const isFuture = s > activeSem;
@@ -781,7 +859,8 @@ const StudentProfile = ({ mode }) => {
         </div>
       </Section>
     </div>
-  );
+    );
+  };
 
   const renderStep3 = () => (
     <div className="space-y-5">
@@ -1233,10 +1312,18 @@ const StudentProfile = ({ mode }) => {
 
               <div className="w-full space-y-3.5 text-left">
                 <div>
+                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Course</p>
+                  <p className="text-xs font-semibold text-gray-700 mt-0.5">{form.course || '—'}</p>
+                </div>
+                <div>
                   <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Branch</p>
                   <p className="text-xs font-semibold text-gray-700 mt-0.5">
                     {form.branch === 'Other' && form.branch_other ? form.branch_other : (form.branch || '—')}
                   </p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Semester</p>
+                  <p className="text-xs font-semibold text-gray-700 mt-0.5">{form.semester ? `Semester ${form.semester}` : '—'}</p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Specialization</p>
@@ -1502,7 +1589,9 @@ const StudentProfile = ({ mode }) => {
               <button 
                 type="button"
                 onClick={() => {
-                  if (s.id > step) {
+                  if (isSubmittedEditMode) {
+                    setStep(s.id);
+                  } else if (s.id > step) {
                     if (validateStep(step)) setStep(s.id);
                   } else {
                     setStep(s.id);
@@ -1563,7 +1652,14 @@ const StudentProfile = ({ mode }) => {
             </button>
           )}
 
-          {step < STEPS.length ? (
+          {isSubmittedEditMode ? (
+            hasChanges && (
+              <button onClick={handleSave} disabled={saving || isPending}
+                className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition-all shadow-sm shadow-emerald-200">
+                {saving ? 'Saving...' : <><Check size={16} /> Save</>}
+              </button>
+            )
+          ) : step < STEPS.length ? (
             <button onClick={handleNext}
               className="inline-flex items-center gap-2 bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition-all shadow-sm shadow-violet-200">
               Next <ChevronRight size={16} />

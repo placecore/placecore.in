@@ -9,18 +9,32 @@ const fmt = (d) => {
   catch { return d; }
 };
 
+const normalizeAppStatus = (status) => {
+  const s = (status || '').trim().toUpperCase();
+  if (!s || s === 'APPLIED' || s === 'PENDING') return 'Applied';
+  if (s === 'SHORTLISTED') return 'Shortlisted';
+  if (s === 'INTERVIEWED' || s === 'INTERVIEW') return 'Interview';
+  if (s === 'SELECTED') return 'Selected';
+  if (s === 'REJECTED') return 'Rejected';
+  return status;
+};
+
 const StatusBadge = ({ status }) => {
+  const normalized = status === 'Active' ? 'Open' : normalizeAppStatus(status || 'Applied');
   const map = {
-    Applied:     'bg-blue-50 text-blue-700 border-blue-200',
-    Shortlisted: 'bg-violet-50 text-violet-700 border-violet-200',
-    Interview:   'bg-amber-50 text-amber-700 border-amber-200',
-    Selected:    'bg-emerald-50 text-emerald-700 border-emerald-200',
-    Rejected:    'bg-red-50 text-red-600 border-red-200',
-    Open:        'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Applied:      'bg-blue-50 text-blue-700 border-blue-200',
+    Shortlisted:  'bg-violet-50 text-violet-700 border-violet-200',
+    Interview:    'bg-amber-50 text-amber-700 border-amber-200',
+    Interviewing: 'bg-amber-50 text-amber-700 border-amber-200',
+    Selected:     'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Rejected:     'bg-red-50 text-red-600 border-red-200',
+    Open:         'bg-emerald-50 text-emerald-700 border-emerald-200',
+    Closed:       'bg-red-50 text-red-600 border-red-200',
+    Completed:    'bg-gray-50 text-gray-500 border-gray-200',
   };
   return (
-    <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${map[status] || map.Applied}`}>
-      {status}
+    <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${map[normalized] || map.Applied}`}>
+      {normalized}
     </span>
   );
 };
@@ -71,10 +85,10 @@ const StudentDashboardHome = ({ setActiveTab: externalSetActiveTab }) => {
   }, []);
  
   const stats = [
-    { label: 'Open Drives',   value: drives.filter(d => d.status === 'Open' || d.status === 'Active').length, icon: Briefcase,   bg: 'bg-violet-50', text: 'text-violet-600' },
+    { label: 'Open Drives',   value: drives.filter(d => ['Open', 'Active'].includes(d.calculated_status || d.status || 'Open')).length, icon: Briefcase,   bg: 'bg-violet-50', text: 'text-violet-600' },
     { label: 'Applied',       value: applications.length,                                                      icon: FileText,    bg: 'bg-blue-50',   text: 'text-blue-600'   },
-    { label: 'Interviews',    value: applications.filter(a => a.status === 'Interview').length,                icon: Clock,       bg: 'bg-amber-50',  text: 'text-amber-600'  },
-    { label: 'Selected',      value: applications.filter(a => a.status === 'Selected').length,                 icon: CheckCircle, bg: 'bg-emerald-50',text: 'text-emerald-600'},
+    { label: 'Interviews',    value: applications.filter(a => normalizeAppStatus(a.status) === 'Interview').length, icon: Clock,       bg: 'bg-amber-50',  text: 'text-amber-600'  },
+    { label: 'Selected',      value: applications.filter(a => normalizeAppStatus(a.status) === 'Selected').length,  icon: CheckCircle, bg: 'bg-emerald-50',text: 'text-emerald-600'},
   ];
  
   return (
@@ -144,7 +158,7 @@ const StudentDashboardHome = ({ setActiveTab: externalSetActiveTab }) => {
                       <p className="text-[11px] text-gray-400">Deadline</p>
                       <p className="text-[11px] font-semibold text-gray-700">{fmt(d.registration_deadline)}</p>
                     </div>
-                    <StatusBadge status={d.status || 'Open'} />
+                    <StatusBadge status={d.calculated_status || d.status || 'Open'} />
                   </div>
                 </div>
               ))}

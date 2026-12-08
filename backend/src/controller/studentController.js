@@ -1,5 +1,6 @@
 const supabase = require('../config/supabaseAdmin');
 const jwt = require('jsonwebtoken');
+const courseConfig = require('../config/courseConfig');
 
 // 1. Activate account
 exports.activateAccount = async (req, res) => {
@@ -112,7 +113,7 @@ exports.updateProfile = async (req, res) => {
             full_name, dob, gender, phone, alternate_phone,
             address, city, state, pincode, nationality,
             differently_abled, nss_ncc, gap_year, gap_reason,
-            enrollment_number, branch, branch_other, specialization, graduation_year,
+            enrollment_number, course, branch, branch_other, specialization, semester, graduation_year,
             cgpa, sem1, sem2, sem3, sem4, sem5, sem6, sem7, sem8,
             tenth_percentage, twelfth_percentage, diploma_percentage,
             active_backlogs, total_backlogs, skills, certifications,
@@ -144,6 +145,28 @@ exports.updateProfile = async (req, res) => {
             return null;
         };
 
+        if (course) {
+            const selectedCourse = courseConfig[course];
+            if (!selectedCourse) {
+                return res.status(400).json({
+                    message: `Invalid course "${course}". Allowed courses: ${Object.keys(courseConfig).join(', ')}.`
+                });
+            }
+            if (branch && !selectedCourse.branches.includes(branch)) {
+                return res.status(400).json({
+                    message: `Invalid branch "${branch}" for ${course}. Allowed branches: ${selectedCourse.branches.join(', ')}.`
+                });
+            }
+            if (semester !== undefined && semester !== null && semester !== '') {
+                const semNum = Number(semester);
+                if (!Number.isInteger(semNum) || semNum < 1 || semNum > selectedCourse.semesters) {
+                    return res.status(400).json({
+                        message: `Invalid semester "${semester}" for ${course}. Allowed range: 1 to ${selectedCourse.semesters}.`
+                    });
+                }
+            }
+        }
+
         const updateData = {
             full_name,
             dob: dob || null,
@@ -160,9 +183,11 @@ exports.updateProfile = async (req, res) => {
             gap_year: isTrue(gap_year) ? 1 : 0,
             gap_reason: isTrue(gap_year) ? gap_reason : null,
             enrollment_number,
+            course: course || null,
             branch,
             branch_other,
             specialization,
+            semester: parseIntNum(semester),
             graduation_year: parseIntNum(graduation_year),
             cgpa: parseNum(cgpa),
             sem1: parseNum(sem1),
@@ -255,10 +280,20 @@ const duplicateApplication = {
     message: "You have already applied for this drive."
 };
 
-function validateProficiencies(keywords, proficiencies) {
-    if (!Array.isArray(proficiencies) || proficiencies.length !== keywords.length) return null;
+function getDeadlineEnd(value) {
+    if (!value) return null;
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+        return new Date(`${value.trim()}T23:59:59.999`);
+    }
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
 
-    const requiredKeywords = new Set(keywords);
+function validateProficiencies(keywords, proficiencies) {
+    const safeKeywords = Array.isArray(keywords) ? keywords : [];
+    if (!Array.isArray(proficiencies) || proficiencies.length !== safeKeywords.length) return null;
+
+    const requiredKeywords = new Set(safeKeywords);
     const ratings = new Map();
     for (const entry of proficiencies) {
         const { keyword, rating } = entry || {};
@@ -269,7 +304,7 @@ function validateProficiencies(keywords, proficiencies) {
         ratings.set(keyword, rating);
     }
 
-    return keywords.map(keyword => ({ keyword, rating: ratings.get(keyword) }));
+    return safeKeywords.map(keyword => ({ keyword, rating: ratings.get(keyword) }));
 }
 
 // 4. Register for drive
@@ -297,7 +332,7 @@ exports.applyToDrive = async (req, res) => {
 
         // --- DEADLINE CHECK LOGIC ---
         const today = new Date();
-        const deadline = drive.registration_deadline ? new Date(drive.registration_deadline) : null;
+        const deadline = getDeadlineEnd(drive.registration_deadline || drive.last_date);
 
         if (deadline && today > deadline) {
             return res.status(400).json({ 
@@ -305,15 +340,16 @@ exports.applyToDrive = async (req, res) => {
             });
         }
 
-        if (drive.status?.toLowerCase() === 'closed') {
+        if (['closed', 'completed', 'interviewing'].includes((drive.status || '').toLowerCase())) {
             return res.status(400).json({ message: "Registration for this drive is closed." });
         }
 
         const minCgpa = Number(drive.min_cgpa) || 0;
-        if (minCgpa > 0) {
+        const eligibleCourses = Array.isArray(drive.eligible_courses) ? drive.eligible_courses.filter(Boolean) : [];
+        if (minCgpa > 0 || eligibleCourses.length > 0) {
             const { data: student, error: studentError } = await supabase
                 .from('students')
-                .select('cgpa')
+                .select('cgpa, course, branch')
                 .eq('id', student_id)
                 .eq('college_id', college_id)
                 .maybeSingle();
@@ -321,15 +357,28 @@ exports.applyToDrive = async (req, res) => {
             if (studentError) throw studentError;
             if (!student) return res.status(403).json({ message: "Student profile not found for this college." });
 
-            if (!(Number(student.cgpa) >= minCgpa)) {
+            if (minCgpa > 0 && !(Number(student.cgpa) >= minCgpa)) {
                 return res.status(403).json({ message: "You do not meet the minimum CGPA for this drive." });
+            }
+
+            if (eligibleCourses.length > 0) {
+                const isCourseEligible = eligibleCourses.some(entry => {
+                    if (student.course && student.branch && entry === `${student.course} - ${student.branch}`) return true;
+                    if (student.course && entry === student.course) return true;
+                    if (student.branch && entry === student.branch) return true;
+                    return false;
+                });
+                if (!isCourseEligible) {
+                    return res.status(403).json({ message: "Your course or branch is not eligible for this drive." });
+                }
             }
         }
 
+        const currentJdVersion = Number.isInteger(drive.jd_version) ? drive.jd_version : 1;
         if (!Number.isInteger(body.jd_version) || body.jd_version < 1) {
             return res.status(400).json({ message: "A valid JD version is required." });
         }
-        if (body.jd_version !== drive.jd_version) {
+        if (body.jd_version !== currentJdVersion) {
             return res.status(409).json(jdVersionConflict);
         }
         if (body.jd_confirmed !== true) {
@@ -364,7 +413,7 @@ exports.applyToDrive = async (req, res) => {
             keyword_proficiencies: proficiencies,
             jd_confirmed: true,
             jd_confirmed_at: new Date().toISOString(),
-            jd_version: drive.jd_version,
+            jd_version: currentJdVersion,
             status: 'APPLIED'
         };
 

@@ -553,8 +553,6 @@ exports.getCollegeApplications = async (req, res) => {
                 )
             `)
             .eq('college_id', college_id)
-            .eq('placement_drives.college_id', college_id)
-            .eq('students.college_id', college_id)
             .order('applied_at', { ascending: false });
 
         if (error) {

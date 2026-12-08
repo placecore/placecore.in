@@ -150,7 +150,7 @@ const DriveDetails = ({ drive, applications, loading, onBack, onStatusChange, on
   const driveApps = applications.filter(application => {
     const applicationDrive = application.placement_drives;
     const applicationDriveId = application.drive_id ?? applicationDrive?.id;
-    if (driveId != null && applicationDriveId != null) return applicationDriveId === driveId;
+    if (driveId != null && applicationDriveId != null) return String(applicationDriveId) === String(driveId);
     return Boolean(companyName) && applicationDrive?.company_name === companyName;
   });
 

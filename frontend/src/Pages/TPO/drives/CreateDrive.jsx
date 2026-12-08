@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ArrowLeft, Save, Briefcase, FileText, Link, Loader2, Calendar, Pencil, X } from 'lucide-react';
 import { addDrive, updateDrive } from '../../../services/tpoService';
+import courseConfig from '../../../config/courseConfig';
 
 const inputCls = "w-full px-4 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-400/30 focus:border-teal-400 focus:bg-white placeholder-gray-400 transition-all";
 const labelCls = "text-xs font-semibold text-gray-500 uppercase tracking-widest";
@@ -77,7 +78,10 @@ function DriveForm({ onBack, drive: initialDrive }) {
     work_locations:        arrToStr(initialDrive?.work_locations),
     working_days:          initialDrive?.working_days || '',
     eligible_batch:        arrToStr(initialDrive?.eligible_batch),
-    eligible_courses:      arrToStr(initialDrive?.eligible_courses),
+    eligible_courses:      Array.isArray(initialDrive?.eligible_courses)
+      ? initialDrive.eligible_courses.map(s => String(s).trim()).filter(Boolean)
+      : (initialDrive?.eligible_courses ? String(initialDrive.eligible_courses).split(',').map(s => s.trim()).filter(Boolean) : []),
+    status:                initialDrive?.calculated_status || initialDrive?.status || 'Open',
   });
   const [loading, setLoading] = useState(false);
   const [error,   setError]   = useState('');
@@ -88,6 +92,39 @@ function DriveForm({ onBack, drive: initialDrive }) {
   const jobDescriptionInput = useRef(null);
 
   const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+
+  const toggleCourseAll = (course) => {
+    const branches = courseConfig[course]?.branches || [];
+    const branchEntries = branches.map(b => `${course} - ${b}`);
+    const current = formData.eligible_courses;
+    const allSelected = branchEntries.every(e => current.includes(e)) || current.includes(course);
+
+    if (allSelected) {
+      setFormData(prev => ({
+        ...prev,
+        eligible_courses: prev.eligible_courses.filter(item => item !== course && !branchEntries.includes(item)),
+      }));
+    } else {
+      setFormData(prev => ({
+        ...prev,
+        eligible_courses: [...new Set([
+          ...prev.eligible_courses.filter(item => item !== course),
+          ...branchEntries,
+        ])],
+      }));
+    }
+  };
+
+  const toggleCourseBranch = (course, branch) => {
+    const entry = `${course} - ${branch}`;
+    setFormData(prev => {
+      const exists = prev.eligible_courses.includes(entry);
+      const next = exists
+        ? prev.eligible_courses.filter(item => item !== entry)
+        : [...prev.eligible_courses, entry];
+      return { ...prev, eligible_courses: next };
+    });
+  };
 
   const addJdTemplate = () => {
     setFormData(prev => ({
@@ -139,6 +176,18 @@ function DriveForm({ onBack, drive: initialDrive }) {
       keywordInput.current?.focus();
       return;
     }
+    if (!formData.company_name.trim() || !formData.job_role.trim() || !formData.department.trim() ||
+        !formData.registration_deadline || !formData.drive_date || !formData.job_description.trim() ||
+        formData.min_cgpa === '' || !formData.eligible_batch.trim() ||
+        !formData.work_locations.trim() || !formData.working_days.trim()) {
+      setError('Please fill in all mandatory fields.');
+      return;
+    }
+    if (!formData.eligible_courses.length) {
+      setError('Please select at least one eligible course and branch.');
+      return;
+    }
+
     setKeywordError('');
     setLoading(true); setError('');
     try {
@@ -149,14 +198,15 @@ function DriveForm({ onBack, drive: initialDrive }) {
         drive_date:       formData.drive_date || null,
         min_cgpa:         parseFloat(formData.min_cgpa) || 0,
         eligible_batch:   formData.eligible_batch   ? formData.eligible_batch.split(',').map(s => s.trim()).filter(Boolean)   : [],
-        eligible_courses: formData.eligible_courses ? formData.eligible_courses.split(',').map(s => s.trim()).filter(Boolean) : [],
+        eligible_courses: formData.eligible_courses,
         work_locations:   formData.work_locations   ? formData.work_locations.split(',').map(s => s.trim()).filter(Boolean)   : [],
       };
 
       if (isEdit) {
         await updateDrive(initialDrive.id, payload);
       } else {
-        await addDrive(payload);
+        const { status: _ignoredStatus, ...createPayload } = payload;
+        await addDrive(createPayload);
       }
       onBack();
     } catch (err) {
@@ -208,8 +258,8 @@ function DriveForm({ onBack, drive: initialDrive }) {
               <input type="text" name="job_role" required value={formData.job_role} onChange={handleChange} placeholder="e.g. Software Engineer" className={inputCls} />
             </div>
             <div className="space-y-1.5">
-              <label className={labelCls}>Department</label>
-              <input type="text" name="department" value={formData.department} onChange={handleChange} placeholder="e.g. Engineering" className={inputCls} />
+              <label className={labelCls}>Department <span className="text-red-400">*</span></label>
+              <input type="text" name="department" required value={formData.department} onChange={handleChange} placeholder="e.g. Engineering" className={inputCls} />
             </div>
             <div className="space-y-1.5">
               <label className={labelCls}>Registration Deadline <span className="text-red-400">*</span></label>
@@ -219,12 +269,23 @@ function DriveForm({ onBack, drive: initialDrive }) {
               </div>
             </div>
             <div className="space-y-1.5">
-              <label className={labelCls}>Drive Date</label>
+              <label className={labelCls}>Drive Date <span className="text-red-400">*</span></label>
               <div className="relative">
                 <Calendar size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-                <input type="date" name="drive_date" value={formData.drive_date} onChange={handleChange} className={`${inputCls} pl-9`} />
+                <input type="date" name="drive_date" required value={formData.drive_date} onChange={handleChange} className={`${inputCls} pl-9`} />
               </div>
             </div>
+            {isEdit && (
+              <div className="space-y-1.5">
+                <label className={labelCls}>Drive Status</label>
+                <select name="status" value={formData.status} onChange={handleChange} className={inputCls}>
+                  <option value="Open">Open</option>
+                  <option value="Interviewing">Interviewing</option>
+                  <option value="Closed">Closed</option>
+                  <option value="Completed">Completed</option>
+                </select>
+              </div>
+            )}
             <div className="space-y-1.5 md:col-span-2">
               <div className="flex items-center justify-between flex-wrap gap-1">
                 <label className={labelCls}>External Company Registration Link</label>
@@ -242,13 +303,13 @@ function DriveForm({ onBack, drive: initialDrive }) {
             </div>
             <div className="space-y-1.5 md:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor="job-description" className={labelCls}>Job Description</label>
+                <label htmlFor="job-description" className={labelCls}>Job Description <span className="text-red-400">*</span></label>
                 <button type="button" onClick={addJdTemplate} disabled={!missingJdHeadings(formData.job_description).length}
                   className="rounded-lg px-2 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50">
                   Add JD Template Headings
                 </button>
               </div>
-              <textarea ref={jobDescriptionInput} id="job-description" name="job_description" rows={5}
+              <textarea ref={jobDescriptionInput} id="job-description" name="job_description" rows={5} required
                 value={formData.job_description} onChange={handleChange}
                 placeholder="Key skills, interview rounds, responsibilities..."
                 className={`${inputCls} resize-none`} />
@@ -318,24 +379,59 @@ function DriveForm({ onBack, drive: initialDrive }) {
           </div>
           <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-5">
             <div className="space-y-1.5">
-              <label className={labelCls}>Minimum CGPA</label>
-              <input type="number" step="0.1" min="0" max="10" name="min_cgpa" value={formData.min_cgpa} onChange={handleChange} placeholder="e.g. 7.0" className={inputCls} />
+              <label className={labelCls}>Minimum CGPA <span className="text-red-400">*</span></label>
+              <input type="number" step="0.1" min="0" max="10" required name="min_cgpa" value={formData.min_cgpa} onChange={handleChange} placeholder="e.g. 7.0" className={inputCls} />
             </div>
             <div className="space-y-1.5">
-              <label className={labelCls}>Eligible Batch</label>
-              <input type="text" name="eligible_batch" value={formData.eligible_batch} onChange={handleChange} placeholder="e.g. 2025" className={inputCls} />
+              <label className={labelCls}>Eligible Batch <span className="text-red-400">*</span></label>
+              <input type="text" required name="eligible_batch" value={formData.eligible_batch} onChange={handleChange} placeholder="e.g. 2025, 2026" className={inputCls} />
+            </div>
+            <div className="space-y-3 md:col-span-2">
+              <label className={labelCls}>Eligible Courses &amp; Branches <span className="text-red-400">*</span></label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {Object.entries(courseConfig).map(([course, cfg]) => {
+                  const branchEntries = cfg.branches.map(b => `${course} - ${b}`);
+                  const allChecked = branchEntries.every(e => formData.eligible_courses.includes(e)) || formData.eligible_courses.includes(course);
+                  return (
+                    <div key={course} className="rounded-xl border border-gray-200 bg-gray-50/70 p-3 space-y-2">
+                      <label className="flex items-center gap-2 text-xs font-bold text-gray-800 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={allChecked}
+                          onChange={() => toggleCourseAll(course)}
+                          className="rounded border-gray-300 text-teal-600 focus:ring-teal-500/30"
+                        />
+                        {course} (All Branches)
+                      </label>
+                      <div className="flex flex-wrap gap-2 pl-5">
+                        {cfg.branches.map(branch => {
+                          const entry = `${course} - ${branch}`;
+                          const checked = formData.eligible_courses.includes(entry) || formData.eligible_courses.includes(course);
+                          return (
+                            <label key={entry} className="inline-flex items-center gap-1.5 text-xs text-gray-700 cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleCourseBranch(course, branch)}
+                                className="rounded border-gray-300 text-teal-600 focus:ring-teal-500/30"
+                              />
+                              {branch}
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
             <div className="space-y-1.5">
-              <label className={labelCls}>Eligible Courses</label>
-              <input type="text" name="eligible_courses" value={formData.eligible_courses} onChange={handleChange} placeholder="e.g. B.Tech CSE" className={inputCls} />
+              <label className={labelCls}>Work Location <span className="text-red-400">*</span></label>
+              <input type="text" required name="work_locations" value={formData.work_locations} onChange={handleChange} placeholder="e.g. Bangalore, Remote" className={inputCls} />
             </div>
             <div className="space-y-1.5">
-              <label className={labelCls}>Work Location</label>
-              <input type="text" name="work_locations" value={formData.work_locations} onChange={handleChange} placeholder="e.g. Bangalore, Remote" className={inputCls} />
-            </div>
-            <div className="space-y-1.5">
-              <label className={labelCls}>Working Days</label>
-              <input type="text" name="working_days" value={formData.working_days} onChange={handleChange} placeholder="e.g. 5 days/week" className={inputCls} />
+              <label className={labelCls}>Working Days <span className="text-red-400">*</span></label>
+              <input type="text" required name="working_days" value={formData.working_days} onChange={handleChange} placeholder="e.g. 5 days/week" className={inputCls} />
             </div>
           </div>
         </div>

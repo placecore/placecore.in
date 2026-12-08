@@ -23,8 +23,9 @@ exports.studentLogin = async (req, res) => {
             }
         }
 
-        // 2. Supabase Auth Check
-        const { data, error } = await supabase.auth.signInWithPassword({ 
+        // 2. Supabase Auth Check (use disposable client so shared supabaseAdmin keeps service_role)
+        const authClient = supabase.createAuthClient();
+        const { data, error } = await authClient.auth.signInWithPassword({ 
             email: targetEmail, 
             password 
         });
@@ -50,7 +51,7 @@ exports.studentLogin = async (req, res) => {
         }
 
         if (!studentRecord) {
-            await supabase.auth.signOut();
+            await authClient.auth.signOut();
             return res.status(403).json({ message: "Access Denied: Not an authorized Student." });
         }
 

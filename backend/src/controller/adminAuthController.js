@@ -7,8 +7,9 @@ exports.adminLogin = async (req, res) => {
   console.log("Admin Login Attempt:", email);
 
   try {
-    // 1. Authenticate with Supabase Auth
-    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+    // 1. Authenticate with Supabase Auth (use disposable client so shared supabaseAdmin keeps service_role)
+    const authClient = supabase.createAuthClient();
+    const { data: authData, error: authError } = await authClient.auth.signInWithPassword({
       email: email,
       password: password,
     });

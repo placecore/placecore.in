@@ -11,6 +11,7 @@ const formatDate = (d) => {
 };
  
 const StatusBadge = ({ status }) => {
+  const normalized = status === 'Active' ? 'Open' : status;
   const map = {
     Open:         'bg-emerald-50 text-emerald-700 border-emerald-200',
     Active:       'bg-emerald-50 text-emerald-700 border-emerald-200',
@@ -19,13 +20,13 @@ const StatusBadge = ({ status }) => {
     Closed:       'bg-red-50 text-red-600 border-red-200',
   };
   return (
-    <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${map[status] || map.Open}`}>
-      {status}
+    <span className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${map[normalized] || map.Open}`}>
+      {normalized}
     </span>
   );
 };
  
-const FILTERS = ['All', 'Open', 'Active', 'Interviewing', 'Completed'];
+const FILTERS = ['All', 'Open', 'Interviewing', 'Closed', 'Completed'];
  
 const DriveList = ({ onViewApplications }) => {
   const navigate = useNavigate();
@@ -82,7 +83,8 @@ const DriveList = ({ onViewApplications }) => {
   const filtered = drives
     .filter(d => {
       if (filter === 'All') return true;
-      const st = (d.calculated_status || d.status || '').toUpperCase();
+      const raw = (d.calculated_status || d.status || 'Open').toUpperCase();
+      const st = raw === 'ACTIVE' ? 'OPEN' : raw;
       return st === filter.toUpperCase();
     })
     .filter(d => (d.company_name || d.company || '').toLowerCase().includes(search.toLowerCase()));

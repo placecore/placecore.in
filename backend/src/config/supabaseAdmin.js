@@ -26,4 +26,16 @@ const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
 
 console.log("Supabase Admin Initialized (Service Role)");
 
+// Disposable client for user sign-in so supabaseAdmin never stores a user session in memory
+supabaseAdmin.createAuthClient = () => createClient(
+  supabaseUrl,
+  process.env.SUPABASE_ANON_KEY || supabaseServiceKey,
+  {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false
+    }
+  }
+);
+
 module.exports = supabaseAdmin;

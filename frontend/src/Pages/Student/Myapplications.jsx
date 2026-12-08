@@ -8,7 +8,19 @@ const fmt = (d) => {
   catch { return d; }
 };
  
+const normalizeAppStatus = (status) => {
+  const s = (status || '').trim().toUpperCase();
+  if (!s || s === 'APPLIED' || s === 'PENDING') return 'Applied';
+  if (s === 'REDIRECTED TO COMPANY PORTAL') return 'Redirected to Company Portal';
+  if (s === 'SHORTLISTED') return 'Shortlisted';
+  if (s === 'INTERVIEWED' || s === 'INTERVIEW') return 'Interview';
+  if (s === 'SELECTED') return 'Selected';
+  if (s === 'REJECTED') return 'Rejected';
+  return status;
+};
+
 const StatusBadge = ({ status }) => {
+  const normalized = normalizeAppStatus(status);
   const map = {
     'Applied':                       { cls: 'bg-blue-50 text-blue-700 border-blue-200',         dot: 'bg-blue-500'               },
     'Redirected to Company Portal': { cls: 'bg-violet-50 text-violet-700 border-violet-200',   dot: 'bg-violet-500 animate-pulse'},
@@ -17,11 +29,11 @@ const StatusBadge = ({ status }) => {
     'Selected':                      { cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',dot: 'bg-emerald-500'            },
     'Rejected':                      { cls: 'bg-red-50 text-red-700 border-red-200',            dot: 'bg-red-500'                },
   };
-  const { cls, dot } = map[status] || map.Applied;
+  const { cls, dot } = map[normalized] || map.Applied;
   return (
     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${cls}`}>
       <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
-      {status}
+      {normalized}
     </span>
   );
 };
@@ -29,13 +41,17 @@ const StatusBadge = ({ status }) => {
 const MyApplications = () => {
   const [applications, setApplications] = useState([]);
   const [loading,      setLoading]      = useState(true);
+  const [error,        setError]        = useState('');
   const [search,       setSearch]       = useState('');
   const [filter,       setFilter]       = useState('All');
  
   useEffect(() => {
     getMyApplications()
       .then(res => setApplications(Array.isArray(res) ? res : res?.applications ?? []))
-      .catch(() => setApplications([]))
+      .catch(err => {
+        setError(err?.response?.data?.message || 'Failed to load your applications.');
+        setApplications([]);
+      })
       .finally(() => setLoading(false));
   }, []);
  
@@ -43,14 +59,17 @@ const MyApplications = () => {
  
   const filtered = applications.filter(a => {
     const q = search.toLowerCase();
+    const st = normalizeAppStatus(a.status);
     return (
       ((a.company_name || a.company || '').toLowerCase().includes(q) ||
        (a.job_role || a.role || '').toLowerCase().includes(q)) &&
-      (filter === 'All' || a.status === filter)
+      (filter === 'All' || st === filter)
     );
   });
  
-  const count = (key) => key === 'All' ? applications.length : applications.filter(a => a.status === key).length;
+  const count = (key) => key === 'All'
+    ? applications.length
+    : applications.filter(a => normalizeAppStatus(a.status) === key).length;
  
   const SUMMARY = [
     { label: 'Total',       key: 'All',         icon: FileText,    bg: 'bg-blue-50',    text: 'text-blue-600'    },
@@ -101,6 +120,10 @@ const MyApplications = () => {
         </div>
       </div>
  
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">{error}</div>
+      )}
+
       {/* Table */}
       <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
         <div className="px-5 py-4 border-b border-gray-50 flex items-center justify-between">
@@ -145,9 +168,9 @@ const MyApplications = () => {
                     <td className="px-4 py-3.5">
                       <StatusBadge 
                         status={
-                          (a.placement_drives?.registration_link || a.drives?.registration_link) && (a.status === 'Applied' || a.status === 'Redirected to Company Portal')
+                          (a.placement_drives?.registration_link || a.drives?.registration_link) && normalizeAppStatus(a.status) === 'Applied'
                             ? 'Redirected to Company Portal'
-                            : (a.status || 'Applied')
+                            : normalizeAppStatus(a.status)
                         } 
                       />
                     </td>
