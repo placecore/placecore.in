@@ -1,18 +1,26 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Save, UserPlus, Mail, Hash, BookOpen, GraduationCap, Loader2 } from 'lucide-react';
 import { addStudent } from '../../../services/tpoService';
+import courseConfig from '../../../config/courseConfig';
 
 const inputCls = "w-full px-4 py-2.5 text-sm bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-teal-400/30 focus:border-teal-400 focus:bg-white placeholder-gray-400 transition-all";
 const labelCls = "text-xs font-semibold text-gray-500 uppercase tracking-widest";
 
 const AddStudent = ({ onBack }) => {
   const [formData, setFormData] = useState({
-    firstName: '', lastName: '', email: '', enrollmentNo: '', branch: '', cgpa: '', batch: '2025'
+    firstName: '', lastName: '', email: '', enrollmentNo: '', course: '', branch: '', cgpa: '', batch: '2025'
   });
   const [loading, setLoading] = useState(false);
   const [error,   setError]   = useState('');
 
-  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    if (name === 'course') {
+      setFormData(prev => ({ ...prev, course: value, branch: '' }));
+    } else {
+      setFormData(prev => ({ ...prev, [name]: value }));
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -23,6 +31,7 @@ const AddStudent = ({ onBack }) => {
         full_name:         `${formData.firstName} ${formData.lastName}`.trim(),
         email:             formData.email,
         enrollment_number: formData.enrollmentNo,
+        course:            formData.course,
         branch:            formData.branch,
         graduation_year:   formData.batch,
         cgpa:              formData.cgpa, 
@@ -83,15 +92,26 @@ const AddStudent = ({ onBack }) => {
               </div>
             </div>
             <div className="space-y-1.5">
+              <label className={labelCls}>Course</label>
+              <div className="relative">
+                <GraduationCap size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <select name="course" required value={formData.course} onChange={handleChange} className={`${inputCls} pl-9`}>
+                  <option value="">Select Course</option>
+                  {Object.keys(courseConfig).map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="space-y-1.5">
               <label className={labelCls}>Branch</label>
               <div className="relative">
                 <BookOpen size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                 <select name="branch" required value={formData.branch} onChange={handleChange} className={`${inputCls} pl-9`}>
-                  <option value="">Select Branch</option>
-                  <option value="CSE">Computer Science (CSE)</option>
-                  <option value="ECE">Electronics (ECE)</option>
-                  <option value="MECH">Mechanical</option>
-                  <option value="CIVIL">Civil</option>
+                  <option value="">{formData.course ? 'Select Branch' : 'Select Course first'}</option>
+                  {(courseConfig[formData.course]?.branches || []).map(b => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
                 </select>
               </div>
             </div>

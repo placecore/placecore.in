@@ -3,6 +3,7 @@ const { sendInviteEmail } = require('../services/emailService');
 const jwt = require('jsonwebtoken');
 const csv = require('csv-parser');
 const fs = require('fs');
+const courseConfig = require('../config/courseConfig');
 
 // 1. Activate Account (Set Password)
 exports.activateAccount = async (req, res) => {
@@ -188,7 +189,7 @@ exports.rejectStudent = async (req, res) => {
 // 3. ADD student 
 exports.addStudent = async (req, res) => {
     try {
-        const { full_name, enrollment_number, graduation_year, email, phone, branch, cgpa } = req.body;
+        const { full_name, enrollment_number, graduation_year, email, phone, course, branch, cgpa } = req.body;
 
         // 1. Get college_id from authenticated TPO (middleware)
         const college_id = req.user.college_id;
@@ -199,6 +200,20 @@ exports.addStudent = async (req, res) => {
         // 2. Input Validation
         if (!full_name || !email || !enrollment_number) {
             return res.status(400).json({ message: "Full Name, Email, and Enrollment Number are required." });
+        }
+
+        if (course) {
+            const selectedCourse = courseConfig[course];
+            if (!selectedCourse) {
+                return res.status(400).json({
+                    message: `Invalid course "${course}". Allowed courses: ${Object.keys(courseConfig).join(', ')}.`
+                });
+            }
+            if (branch && !selectedCourse.branches.includes(branch)) {
+                return res.status(400).json({
+                    message: `Invalid branch "${branch}" for ${course}. Allowed branches: ${selectedCourse.branches.join(', ')}.`
+                });
+            }
         }
 
         // 3. Normalize name (Capitalize First Letters)
@@ -262,6 +277,7 @@ exports.addStudent = async (req, res) => {
                 phone: phone || null,
                 enrollment_number,
                 graduation_year: parseInt(graduation_year) || 2026,
+                course: course || null,
                 branch,
                 cgpa: cgpa !== undefined && cgpa !== null && cgpa !== '' ? parseFloat(cgpa) : 0,
                 college_id, 
